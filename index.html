@@ -101,6 +101,7 @@ main { max-width: 1240px; margin: 0 auto; padding-left: max(16px, env(safe-area-
 .tlink:hover { color: var(--accent); text-decoration: underline; }
 .trow .m { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
 .trow .when { font: 12px var(--mono); color: var(--muted); text-align: right; white-space: nowrap; }
+.trow .tacts { display: flex; gap: 4px; justify-content: flex-end; margin-top: 5px; font-family: var(--body); }
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
 .kpi { padding: 12px 14px; }
 .kpi b { display: block; font: 600 24px/1.1 var(--display); }
@@ -495,6 +496,8 @@ const PEOPLE_ORDER = ["Florencia", "Lucia", "Luciana", "Arron", "Jo"];
 const OWNERS = ["Florencia", "Lucia", "Luciana", "Arron", "Jo", "To assign"];
 const TEAM = ["Florencia", "Lucia", "Luciana"];
 const LEADS = ["Arron", "Lucia"];
+/* when true, Arron and Lucia change task dates without approval (needs Lucia's OK before switching on) */
+const LEADS_SKIP_DATE_APPROVAL = false;
 const STATUSES = ["Not started", "Working on it", "Waiting on Arron", "Done"];
 const PRIOS = ["High", "Medium", "Low"];
 const WORK_TYPES = ["Build", "Meeting", "Prep and follow-up", "Admin"];
@@ -518,7 +521,7 @@ const S = { tasks: {}, ideas: {}, flags: {}, people: {}, dates: {}, comments: {}
   f: { owner: "All", client: "All", group: "All", q: "", hideDone: true },
   list: { status: "open", due: "", sort: "end", sel: new Set() },
   sched: "gantt", dayW: 46, collapsed: {}, cal: null, calSel: null, calHidden: {}, calTasks: true,
-  hoursMonth: null, hoursPerson: "All", undo: null, autoBackup: false, backupState: "idle", backupMsg: "", restorePreview: null, openRebalance: null, peers: [], room: null, requests: {}, milestones: {}, feedback: {}, fbf: "new", dash: "hours", dashP: "week", gby: "group", calMs: true, colors: {}, colorBy: "person", crit: false };
+  hoursMonth: null, hoursPerson: "All", undo: null, autoBackup: false, backupState: "idle", backupMsg: "", restorePreview: null, openRebalance: null, peers: [], room: null, requests: {}, milestones: {}, feedback: {}, fbf: "new", fbSort: (() => { try { return localStorage.getItem("hub-fbsort") || "date"; } catch (e) { return "date"; } })(), dash: "hours", dashP: "week", gby: "group", calMs: true, colors: {}, colorBy: "person", crit: false };
 const local = (() => { try { return JSON.parse(localStorage.getItem(LKEY) || "{}") || {}; } catch (e) { return {}; } })();
 if (local.me) S.me = local.me;
 if (local.autoBackup) S.autoBackup = true;
@@ -680,6 +683,16 @@ async function commit(changes, label, o) {
     if (c.path.startsWith("tasks/") && c.after && c.after.owner && OWNERS.includes(c.after.owner) && c.after.owner !== "To assign" && c.after.owner !== S.me && (!c.before || c.before.owner !== c.after.owner) && !isDoneObj(c.after))
       notes.push({ to: c.after.owner, type: "assign", taskId: c.path.split("/")[1], text: S.me + " gave you \"" + c.after.item + "\"" + (c.after.end ? ", due " + fmt(c.after.end, true) : "") });
   });
+  /* record every date change as a note on the task: who, when, old and new dates */
+  const dateNotes = [];
+  changes.forEach(c => {
+    if (!c.path.startsWith("tasks/") || !c.before || !c.after) return;
+    if ((c.before.start || "") === (c.after.start || "") && (c.before.end || "") === (c.after.end || "")) return;
+    const via = o.details && /requested by/.test(o.details) ? " (" + o.details + ", approved by " + S.me + ")" : "";
+    dateNotes.push({ path: "comments/" + uid("c"), before: null, after: { target: c.path.split("/")[1], by: S.me, kind: "dates", at: new Date().toISOString(),
+      text: "Dates changed by " + S.me + " on " + fmt(REAL_TODAY) + ": " + rangeTxt(c.before) + " → " + rangeTxt(c.after) + via } });
+  });
+  changes = changes.concat(dateNotes);
   const oosBefore = new Set(oosList().map(x => x.t.id)), riskBefore = new Set(msRisk().map(x => x.m.id));
   changes.forEach(c => applyLocal(c.path, c.after));
   const oosNew = changes.some(c => c.path.startsWith("tasks/")) ? oosList().filter(x => !oosBefore.has(x.t.id)) : [];
@@ -702,7 +715,7 @@ async function commit(changes, label, o) {
     }
     setSync("live", "Saved");
     if (notes.length) await queueNotify(notes);
-    if (!o.noUndo) { S.undo = changes.map(c => ({ path: c.path, before: c.before, after: c.after })); toast(label, true, o.extra); }
+    if (!o.noUndo) { S.undo = changes.filter(c => !(c.after && c.after.kind === "dates")).map(c => ({ path: c.path, before: c.before, after: c.after })); toast(label, true, o.extra); }
     else if (o.toast !== false) toast(label, false, o.extra);
     scheduleBackup();
     return true;
@@ -787,14 +800,82 @@ function chainChanges(id, override) {
 function shiftTask(id, n, label) {
   const t = task(id); if (!t.start) return;
   const patch = { start: addWork(t.start, n), end: addWork(t.end || t.start, n) };
-  const ch = [changeTask(id, patch)].concat(n > 0 ? chainChanges(id, patch) : []);
-  return commit(ch, label || (n > 0 ? "Moved later" : "Moved earlier") + ": " + t.item, { details: ch.length > 1 ? "also pushed " + (ch.length - 1) + " tasks that wait on it" : "" });
+  return datesWithFollowers(id, patch, label || (n > 0 ? "Moved later" : "Moved earlier") + ": " + t.item);
 }
 function moveToDay(id, day, label) {
   const t = task(id); const len = t.start ? span(t) : 1;
   const patch = { start: day, end: addWork(day, len - 1) };
-  const ch = [changeTask(id, patch)].concat(chainChanges(id, patch));
-  return commit(ch, label || "Moved " + t.item + " to " + fmt(day, true), { details: ch.length > 1 ? "also pushed " + (ch.length - 1) + " tasks that wait on it" : "" });
+  return datesWithFollowers(id, patch, label || "Moved " + t.item + " to " + fmt(day, true));
+}
+/* workdays from a to b (negative when b is earlier) */
+function wdDiff(a, b) { if (!a || !b || a === b) return 0; const sg = a < b ? 1 : -1; let d = a < b ? a : b, k = 0; const hi = a < b ? b : a; while (d < hi && k < 500) { d = addWork(d, 1); k++; } return sg * k; }
+const followersOf = id => tasks().filter(k => k.dep === id && !isDone(k) && k.start);
+/* every open task further down the chain from id */
+function downstream(id) { const out = [], seen = new Set([id]); const walk = pid => followersOf(pid).forEach(k => { if (seen.has(k.id)) return; seen.add(k.id); out.push(k); walk(k.id); }); walk(id); return out; }
+/* change a task's dates; if other tasks wait on it, ask what to do with them */
+function datesWithFollowers(id, patch, label, o) {
+  const t = task(id); if (!t) return;
+  const nt = Object.assign({}, t, patch);
+  const moved = (nt.start || "") !== (t.start || "") || (nt.end || "") !== (t.end || "");
+  const fol = moved ? followersOf(id) : [];
+  if (!fol.length) return commit([changeTask(id, patch)], label, o);
+  const n = (nt.end || "") !== (t.end || "") ? wdDiff(t.end, nt.end) : wdDiff(t.start, nt.start);
+  S.pendingMove = { id, patch, label, o: o || {}, n };
+  const all = downstream(id), dir = n > 0 ? "later" : "earlier", nn = Math.abs(n);
+  document.getElementById("modalRoot").innerHTML = '<div class="scrim" data-folcancel style="z-index:21"></div><div class="modal" role="dialog" aria-modal="true" aria-labelledby="folT"><h2 id="folT">' + all.length + " task" + (all.length === 1 ? " waits" : "s wait") + " on this one</h2>" +
+    '<p class="muted small">"' + esc(t.item) + '" moves from ' + rangeTxt(t) + " to " + rangeTxt(nt) + ". What should happen to the tasks that come after it?</p>" +
+    '<div class="panel pad small" style="margin:10px 0;max-height:160px;overflow:auto">' + all.map(k => "<div>" + esc(k.item) + ' <span class="muted">(' + esc(k.owner) + ", " + rangeTxt(k) + ")</span></div>").join("") + "</div>" +
+    '<div style="display:grid;gap:8px">' +
+    (nn ? '<button class="btn pri" type="button" data-fol="same">Move them ' + nn + " workday" + (nn === 1 ? "" : "s") + " " + dir + " too</button>" : "") +
+    '<button class="btn" type="button" data-fol="after">Start each one right after the task before it ends</button>' +
+    '<button class="btn" type="button" data-fol="keep">Leave them where they are</button>' +
+    '<button class="btn ghost" type="button" data-folcancel>Cancel</button></div></div>';
+}
+function followChoice(mode) {
+  const pm = S.pendingMove; S.pendingMove = null; closeModal(); if (!pm) return;
+  const t = task(pm.id); if (!t) return;
+  const ch = [changeTask(pm.id, pm.patch)];
+  if (mode === "same") downstream(pm.id).forEach(k => ch.push(changeTask(k.id, { start: addWork(k.start, pm.n), end: addWork(k.end || k.start, pm.n) })));
+  if (mode === "after") {
+    const cur = {}; cur[pm.id] = Object.assign({}, t, pm.patch);
+    const walk = (pid, depth) => { if (depth > 40) return; followersOf(pid).forEach(k => { if (cur[k.id]) return; const ns = addWork(cur[pid].end || cur[pid].start, 1); cur[k.id] = Object.assign({}, k, { start: ns, end: addWork(ns, span(k) - 1) }); walk(k.id, depth + 1); }); };
+    walk(pm.id, 0);
+    Object.keys(cur).forEach(k => { if (k !== pm.id) ch.push(changeTask(k, { start: cur[k].start, end: cur[k].end })); });
+  }
+  const extra = ch.length > 1 ? "also moved " + (ch.length - 1) + " task" + (ch.length === 2 ? "" : "s") + " that wait on it" : "";
+  return commit(ch, pm.label, Object.assign({}, pm.o, { details: [pm.o.details, extra].filter(Boolean).join(", ") }));
+}
+
+/* ---- move one task to another day ---- */
+function openMovePicker(id) {
+  const t = task(id); if (!t) return;
+  const nd = nextOpenDay(t.owner, t.hrs, addWork(TODAY, 1)), mon = (() => { let d = addWork(TODAY, 1); while (pd(d).getDay() !== 1) d = addWork(d, 1); return d; })();
+  const len = t.start ? span(t) : 1, gated = !(LEADS_SKIP_DATE_APPROVAL && isLead()) && (t.prio === "High" || t.prio === "Medium");
+  document.getElementById("modalRoot").innerHTML = '<div class="scrim" data-mclose style="z-index:21"></div><div class="modal" role="dialog" aria-modal="true" aria-labelledby="mvT"><h2 id="mvT">Move "' + esc(t.item) + '"</h2>' +
+    '<p class="muted small">Now ' + rangeTxt(t) + ". It keeps its length (" + len + " workday" + (len === 1 ? "" : "s") + ")." + (gated ? " " + esc(t.prio) + " priority: " + (t.prio === "High" ? "the team votes" : "Lucia approves") + " before it changes." : "") + "</p>" +
+    '<div class="row" style="margin:10px 0"><button class="btn sm" type="button" data-moveday="' + id + '" data-day="' + addWork(TODAY, 1) + '">Tomorrow</button><button class="btn sm" type="button" data-moveday="' + id + '" data-day="' + nd + '">' + esc(t.owner) + "'s next free day (" + fmt(nd, true) + ')</button><button class="btn sm" type="button" data-moveday="' + id + '" data-day="' + mon + '">Next Monday</button></div>' +
+    '<label class="small muted" for="mvDate">Or pick a start date</label><div class="row"><input type="date" id="mvDate" value="' + (t.start || TODAY) + '"><button class="btn pri" type="button" data-movego="' + id + '">Move</button><button class="btn ghost" type="button" data-mclose>Cancel</button></div></div>';
+}
+
+/* ---- reschedule a whole project, or the selected tasks, by N workdays ---- */
+function openReschedule() {
+  const sel = S.list && S.list.sel ? S.list.sel.size : 0;
+  document.getElementById("modalRoot").innerHTML = '<div class="scrim" data-mclose style="z-index:21"></div><div class="modal" role="dialog" aria-modal="true" aria-labelledby="rsT"><h2 id="rsT">Reschedule</h2>' +
+    '<p class="muted small">Moves open tasks by the same number of workdays and keeps their length. Every moved task gets a note saying who moved it and when.</p>' +
+    '<div style="display:grid;gap:10px;margin-top:10px">' +
+    '<label class="small">What to move<br><select class="sel" id="rsScope">' + (sel ? '<option value="__sel">The ' + sel + " selected task" + (sel === 1 ? "" : "s") + "</option>" : "") + clients().map(c => '<option value="' + esc(c.id) + '">Project: ' + esc(c.name) + "</option>").join("") + "</select></label>" +
+    '<label class="small">Only tasks starting on or after (optional)<br><input type="date" id="rsFrom"></label>' +
+    '<label class="small">Workdays to move (use a minus to move earlier)<br><input type="number" id="rsN" value="5" step="1"></label>' +
+    '<div class="row"><button class="btn pri" type="button" data-rsgo>Move tasks</button><button class="btn ghost" type="button" data-mclose>Cancel</button></div></div></div>';
+}
+function doReschedule() {
+  const scope = (document.getElementById("rsScope") || {}).value, from = (document.getElementById("rsFrom") || {}).value || "", n = parseInt((document.getElementById("rsN") || {}).value, 10);
+  if (!scope) return; if (!n) { toast("Enter how many workdays to move."); return; }
+  const list = tasks().filter(t => !isDone(t) && t.start && (scope === "__sel" ? S.list.sel.has(t.id) : t.client === scope) && (!from || t.start >= from));
+  if (!list.length) { toast("No open tasks with dates match that."); return; }
+  closeModal();
+  const name = scope === "__sel" ? "selected tasks" : clientName(scope);
+  commit(list.map(t => changeTask(t.id, { start: addWork(t.start, n), end: addWork(t.end || t.start, n) })), "Rescheduled " + name + ": " + Math.abs(n) + " workday" + (Math.abs(n) === 1 ? "" : "s") + (n > 0 ? " later" : " earlier"), { details: list.length + " task" + (list.length === 1 ? "" : "s") + (from ? ", starting " + fmt(from) + " or later" : "") });
 }
 
 /* ===================== linked tasks: sequence ===================== */
@@ -908,7 +989,7 @@ function classify(changes) {
     }
     let need = 0; const f = {}, prev = {}, l = [];
     if (a.prio !== b.prio) { need = Math.max(need, a.prio === "High" ? 2 : 1); f.prio = a.prio; prev.prio = b.prio; l.push("priority " + b.prio + " → " + a.prio); }
-    if ((a.start || "") !== (b.start || "") || (a.end || "") !== (b.end || "")) { if (base > 0) { need = Math.max(need, base); f.start = a.start; f.end = a.end; prev.start = b.start; prev.end = b.end; l.push(rangeTxt(b) + " → " + rangeTxt(a)); } }
+    if ((a.start || "") !== (b.start || "") || (a.end || "") !== (b.end || "")) { if (base > 0 && !(LEADS_SKIP_DATE_APPROVAL && isLead())) { need = Math.max(need, base); f.start = a.start; f.end = a.end; prev.start = b.start; prev.end = b.end; l.push(rangeTxt(b) + " → " + rangeTxt(a)); } }
     if (a.owner !== b.owner) { if (base > 0) { need = Math.max(need, base); f.owner = a.owner; prev.owner = b.owner; l.push("owner " + b.owner + " → " + a.owner); } }
     if (!need) { direct.push(c); return; }
     lvl = Math.max(lvl, need);
@@ -1261,7 +1342,7 @@ function trow(t, o) {
     (t.client ? clientPill(t.client) : "") + (msOf(t.ms) ? '<button class="pill mspill" type="button" data-ms="' + t.ms + '">' + esc(msShort(msOf(t.ms))) + "</button>" : "") + (ks.length ? '<span class="pill num">' + kd + "/" + ks.length + " subtasks</span>" : "") + (cc ? '<span class="pill num">💬 ' + cc + "</span>" : "") +
     (o.nudge ? '<button class="btn sm" type="button" data-nudge="' + o.nudge.id + '" data-waiting="' + t.id + '">Nudge ' + esc(o.nudge.owner) + "</button>" : "") + "</span>" +
     (o.note ? '<span class="small muted" style="display:block;margin-top:3px">' + o.note + "</span>" : "") + "</span>" +
-    '<span class="when">' + when + "<br>" + fmtH(t.hrs) + " h</span></div>";
+    '<span class="when">' + when + "<br>" + fmtH(t.hrs) + ' h<span class="tacts"><button class="btn sm ghost" type="button" data-task="' + t.id + '">Edit</button>' + (isDone(t) ? "" : '<button class="btn sm ghost" type="button" data-movepick="' + t.id + '">Move</button>') + "</span></span></div>";
 }
 function fixButtons(t) {
   if (!t) return "";
@@ -1609,7 +1690,7 @@ function vList() {
   const n = L.sel.size;
   const extra = '<select class="sel" id="lstatus" aria-label="Status"' + (L.due ? " disabled" : "") + '><option value="open"' + (L.status === "open" ? " selected" : "") + '>Open</option><option value="late"' + (L.status === "late" ? " selected" : "") + '>Overdue</option><option value="done"' + (L.status === "done" ? " selected" : "") + '>Done</option><option value="all"' + (L.status === "all" ? " selected" : "") + ">All</option></select>" +
     '<label class="tg">Due by <input class="sel" type="date" id="ldue" value="' + esc(L.due) + '"></label>' + (L.due ? '<button class="btn sm ghost" type="button" data-dueby="">Clear date</button>' : "");
-  return '<div class="vhead"><div><h2>' + (L.due ? "Due by " + fmt(L.due, true) : "All tasks") + "</h2><p>" + (L.due ? list.length + " open task" + (list.length === 1 ? "" : "s") + " due on or before this date. " : "") + "Edit any cell and it saves right away. Tick rows to move or reassign several at once.</p></div></div>" +
+  return '<div class="vhead"><div><h2>' + (L.due ? "Due by " + fmt(L.due, true) : "All tasks") + "</h2><p>" + (L.due ? list.length + " open task" + (list.length === 1 ? "" : "s") + " due on or before this date. " : "") + "Edit any cell and it saves right away. Tick rows to move or reassign several at once.</p></div>" + (isLead() ? '<div class="row"><button class="btn sm" type="button" data-resched>Reschedule…</button></div>' : "") + "</div>" +
     filterBar({ extra }) +
     '<div class="panel twrap tscroll"><table class="tt"><thead><tr><th><input type="checkbox" id="lall" aria-label="Select all shown"' + (n && n === list.length ? " checked" : "") + "></th>" + th("item", "Task") + th("owner", "Owner") + "<th>Status</th>" + th("prio", "Priority") + th("start", "Start") + th("end", "End") + "<th>Hours</th>" + th("client", "Client") + "<th>Waits on</th>" + th("group", "Group") + "</tr></thead><tbody>" +
     (rows || '<tr><td colspan="11" class="empty">No tasks match.</td></tr>') + "</tbody></table></div>" +
@@ -1630,7 +1711,7 @@ function nHTML(n) {
 }
 function vMessages() {
   const inbox = myInbox().slice(0, 60), chat = commentsOn("chat").slice(-150);
-  const recent = Object.values(S.comments).filter(c => c.target !== "chat" && task(c.target)).sort((a, b) => (b.at || "").localeCompare(a.at || "")).slice(0, 12);
+  const recent = Object.values(S.comments).filter(c => c.target !== "chat" && c.kind !== "dates" && task(c.target)).sort((a, b) => (b.at || "").localeCompare(a.at || "")).slice(0, 12);
   return '<div class="vhead"><div><h2>Messages</h2><p>Team chat for anything that isn\'t tied to one task. Tag someone with @ and they get it in their inbox and by email. For a specific task, comment on the task itself.</p></div></div>' +
     '<div class="grid2"><div class="panel chatbox"><div class="chatlist" id="chatlist">' + (chat.length ? chat.map(cmtHTML).join("") : '<div class="empty">No messages yet. Say hi to the team.</div>') + '</div><div class="chatfoot">' + composer("chat", "Message the team. Use @Lucia, @Flor, @Luciana or @Arron to tag someone.") + "</div></div>" +
     '<div><div class="sec" style="margin-top:0;display:flex;justify-content:space-between;align-items:center"><span>Your inbox</span>' + (unread().length ? '<button class="btn sm" type="button" data-readall>Mark all read</button>' : "") + '</div><div class="panel">' + (inbox.length ? inbox.map(nHTML).join("") : '<div class="empty">Nothing here yet. When someone gives you a task, tags you or nudges you, it shows up here.</div>') + "</div>" +
@@ -1885,6 +1966,7 @@ function openTask(id, preset) {
     }
     const closing = patch.status === "Done" && !isDone(t);
     if (closing) { patch.status = t.status; }
+    if (!closing) { closeDrawer(); datesWithFollowers(t.id, patch, "Edited: " + patch.item); return; }
     const ch = [changeTask(t.id, patch)].concat(patch.end && patch.end > (t.end || "") ? chainChanges(t.id, patch) : []);
     commit(ch, "Edited: " + patch.item, { details: ch.length > 1 ? "also pushed " + (ch.length - 1) + " tasks that wait on it" : "" }).then(ok => { if (ok && closing) closeTask(t.id); });
     closeDrawer();
@@ -2199,10 +2281,10 @@ function vFeedback() {
   const areas = [...new Set(list.map(f => f.where || VIEW_NAME(f.view) || "The hub"))];
   const body = !list.length ? '<div class="panel"><div class="empty">' + (F === "new" ? "No new feedback. Use the Feedback button at the bottom right of any screen." : "Nothing here.") + "</div></div>"
     : (F === "closed" || F === "all") ? '<div class="panel">' + list.map(fbHTML).join("") + "</div>"
-    : areas.map((a, i) => '<div class="sec"' + (i ? "" : ' style="margin-top:0"') + ">" + esc(a) + '</div><div class="panel">' + list.filter(f => (f.where || VIEW_NAME(f.view) || "The hub") === a).sort((x, y) => (y.votes || []).length - (x.votes || []).length || (+y.weight || 1) - (+x.weight || 1)).map(fbHTML).join("") + "</div>").join("");
+    : areas.map((a, i) => '<div class="sec"' + (i ? "" : ' style="margin-top:0"') + ">" + esc(a) + '</div><div class="panel">' + list.filter(f => (f.where || VIEW_NAME(f.view) || "The hub") === a).sort((x, y) => S.fbSort === "votes" ? (y.votes || []).length - (x.votes || []).length || (+y.weight || 1) - (+x.weight || 1) || (y.at || "").localeCompare(x.at || "") : (y.at || "").localeCompare(x.at || "")).map(fbHTML).join("") + "</div>").join("");
   const seg = [["new", "New"], ["planned", "Next batch"], ["closed", "Closed"], ["all", "All"]].map(([k, l]) => '<button type="button" data-fbf="' + k + '" aria-pressed="' + (F === k) + '">' + l + (k === "new" || k === "planned" ? " " + n(k) : "") + "</button>").join("");
   return '<div class="vhead"><div><h2>Hub feedback</h2><p>The Feedback button sits at the bottom right of every screen. Use it the moment something feels slow, confusing or great, and the hub notes where you were. Tap "me too" on a note you agree with instead of writing it again.</p></div>' +
-    '<div class="row"><div class="seg" role="group" aria-label="Show">' + seg + '</div><button class="btn pri" type="button" data-fbopen>+ Give feedback</button></div></div>' +
+    '<div class="row"><div class="seg" role="group" aria-label="Show">' + seg + '</div><div class="seg" role="group" aria-label="Sort"><button type="button" data-fbsort="date" aria-pressed="' + (S.fbSort !== "votes") + '">Newest</button><button type="button" data-fbsort="votes" aria-pressed="' + (S.fbSort === "votes") + '">Most votes</button></div><button class="btn pri" type="button" data-fbopen>+ Give feedback</button></div></div>' +
     '<div class="grid2"><div>' + body + '</div><div><div class="panel pad"><h3 style="font-size:16px">How this works</h3><p class="small muted" style="margin:6px 0 0">1. Anyone sends a note from wherever they are working.<br>2. Arron and Lucia review the new notes together and move the ones to build into the next batch.<br>3. The batch gets built in one go, and you get a message when your note is live.</p></div>' +
     (isLead() ? '<div class="panel pad" style="margin-top:12px"><h3 style="font-size:16px">Next batch</h3><p class="small muted" style="margin:6px 0 10px">' + (n("planned") ? n("planned") + " note" + (n("planned") === 1 ? "" : "s") + " ready to build. Copy the batch and paste it to Claude, then mark it done once the update is live." : "Set a note's status to Next batch to queue it. Nothing is queued yet.") + "</p>" +
       '<div class="row"><button class="btn pri" type="button" data-fbcopy' + (n("planned") ? "" : " disabled") + '>Copy batch for Claude</button><button class="btn" type="button" data-fbbatchdone' + (n("planned") ? "" : " disabled") + ">" + (S.confirmFbBatch ? "Click again to confirm" : "Mark batch done") + "</button></div></div>" : "") + "</div></div>";
@@ -2211,6 +2293,7 @@ document.addEventListener("click", e => {
   const q = s => e.target.closest(s); let x;
   if (q("[data-fbopen]")) { openFeedback(); return; }
   if (q("[data-fbclose]")) { closeFeedback(); return; }
+  if ((x = q("[data-fbsort]"))) { S.fbSort = x.dataset.fbsort; try { localStorage.setItem("hub-fbsort", S.fbSort); } catch (e) {} render(); return; }
   if ((x = q("[data-fbf]"))) { S.fbf = x.dataset.fbf; S.confirmFbBatch = false; render(); return; }
   if ((x = q("[data-fbvote]"))) { const f = S.feedback[x.dataset.fbvote]; if (!f || f.by === S.me) return; const v = (f.votes || []).slice(), k = v.indexOf(S.me); k < 0 ? v.push(S.me) : v.splice(k, 1); fbSave(f, { votes: v }, k < 0 ? "Added your me too" : "Removed your me too", { noUndo: true, toast: false }); return; }
   if ((x = q("[data-fbdel]"))) { const id = x.dataset.fbdel; if (S.confirmFbDel !== id) { S.confirmFbDel = id; render(); return; } S.confirmFbDel = null; commit([{ path: "feedback/" + id, before: before(S.feedback, id), after: null }], "Deleted your feedback note", { skipGate: true, noLog: true }); return; }
@@ -2371,6 +2454,12 @@ document.addEventListener("click", e => {
   if ((x = q("[data-newtask]"))) { openTask(null, { client: S.f.client !== "All" ? S.f.client : "", group: S.f.group !== "All" ? S.f.group : "" }); return; }
   if ((x = q("[data-tick]"))) { closeDrawer(); toggleTick(x.dataset.tick); return; }
   if ((x = q("[data-shift]"))) { shiftTask(x.dataset.shift, +x.dataset.n); if (S.drawer === x.dataset.shift) setTimeout(() => openTask(x.dataset.shift), 0); return; }
+  if ((x = q("[data-fol]"))) { followChoice(x.dataset.fol); return; }
+  if ((x = q("[data-folcancel]"))) { S.pendingMove = null; closeModal(); render(); return; }
+  if ((x = q("[data-movepick]"))) { openMovePicker(x.dataset.movepick); return; }
+  if ((x = q("[data-movego]"))) { const d = (document.getElementById("mvDate") || {}).value; if (!d) { toast("Pick a date."); return; } closeModal(); moveToDay(x.dataset.movego, isWork(d) ? d : addWork(d, 0)); return; }
+  if ((x = q("[data-resched]"))) { openReschedule(); return; }
+  if ((x = q("[data-rsgo]"))) { doReschedule(); return; }
   if ((x = q("[data-moveday]"))) { closeModal(); moveToDay(x.dataset.moveday, x.dataset.day); return; }
   if ((x = q("[data-nudge]"))) { nudge(x.dataset.nudge, x.dataset.waiting); return; }
   if ((x = q("[data-dup]"))) { const t = task(x.dataset.dup); closeDrawer(); openTask(null, { item: t.item + " (copy)", owner: t.owner, prio: t.prio, start: t.start || TODAY, end: t.end || TODAY, hrs: t.hrs, group: t.group, project: t.project, notes: t.notes, client: t.client, parent: t.parent }); return; }
@@ -2455,8 +2544,7 @@ document.addEventListener("change", e => {
     const patch = { [f]: v };
     if (f === "start" && v && (!k.end || k.end < v)) patch.end = v;
     if (f === "end" && v && (!k.start || k.start > v)) patch.start = v;
-    const ch = [changeTask(k.id, patch)].concat(f === "end" && v > (k.end || "") ? chainChanges(k.id, patch) : []);
-    commit(ch, "Edited " + k.item, { details: f + " → " + v + (ch.length > 1 ? ", pushed " + (ch.length - 1) + " that wait on it" : "") }); return;
+    datesWithFollowers(k.id, patch, "Edited " + k.item, { details: f + " → " + v }); return;
   }
   if (t.matches("[data-lsel]")) { t.checked ? S.list.sel.add(t.dataset.lsel) : S.list.sel.delete(t.dataset.lsel); S.confirmBulkDel = false; render(); return; }
   if (t.id === "lall") { const rows = [...document.querySelectorAll("[data-lsel]")].map(c => c.dataset.lsel); t.checked ? rows.forEach(r => S.list.sel.add(r)) : S.list.sel.clear(); render(); return; }
@@ -2541,8 +2629,7 @@ document.addEventListener("pointerup", () => {
   const t = task(d.id);
   if (d.resize) {
     let ne = addWork(t.end, n); if (ne < t.start) ne = t.start;
-    const patch = { end: ne }; const ch = [changeTask(t.id, patch)].concat(n > 0 ? chainChanges(t.id, Object.assign({}, t, patch)) : []);
-    commit(ch, "Changed due date of " + t.item + " to " + fmt(ne, true), { details: ch.length > 1 ? "pushed " + (ch.length - 1) + " that wait on it" : "" });
+    datesWithFollowers(t.id, { end: ne }, "Changed due date of " + t.item + " to " + fmt(ne, true));
   } else shiftTask(t.id, n, "Moved " + t.item + " to " + fmt(addWork(t.start, n), true));
 });
 document.addEventListener("pointercancel", () => { if (drag) { drag = null; render(); } });
