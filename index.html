@@ -1903,7 +1903,9 @@ function refreshDrawer() {
   if (!S.drawer || S.drawer === "new") return;
   const ae = document.activeElement;
   if (S.drawerDirty || (ae && ae.closest && ae.closest(".drawer"))) return;
+  const dr = document.querySelector("#drawerRoot .drawer"), dy = dr ? dr.scrollTop : 0;
   openTask(S.drawer);
+  const dr2 = document.querySelector("#drawerRoot .drawer"); if (dr2 && dy) dr2.scrollTop = dy;
 }
 function closeDrawer() { const had = S.drawer; S.drawer = null; S.drawerDirty = false; S.confirmDel = null; document.getElementById("drawerRoot").innerHTML = ""; if (had) updatePresence(); }
 
@@ -2242,6 +2244,7 @@ function renderTabs() {
   }).join("");
 }
 let lastFlagPref = null;
+const INNER_SCROLL = ".tscroll, .lwrap, .twrap, .gwrap, .board, .chatlist, .gscroll";
 function render() {
   applyColors();
   renderTabs();
@@ -2258,14 +2261,21 @@ function render() {
   const draftVals = {}; document.querySelectorAll("#view textarea, #view input[type=text], #view input:not([type])").forEach(x => { if (x.id && x.value) draftVals[x.id] = x.value; });
   const gs = document.getElementById("gscroll"), sx = gs ? gs.scrollLeft : null, sy = gs ? gs.scrollTop : null;
   const cl = document.getElementById("chatlist"), atBottom = cl ? cl.scrollHeight - cl.scrollTop - cl.clientHeight < 40 : true;
+  /* keep the reader where they are: page scroll and every inner scroller (lists, tables, board) survive a redraw */
+  const sameView = S.lastView === S.view, pageY = window.scrollY, pageX = window.scrollX;
+  const inner = sameView ? Array.from(el.querySelectorAll(INNER_SCROLL)).map(x => [x.scrollTop, x.scrollLeft]) : [];
   el.innerHTML = S.view === "today" ? vToday() : S.view === "schedule" ? vSchedule() : S.view === "load" ? vLoad() : S.view === "board" ? vBoard() : S.view === "list" ? vList() : S.view === "messages" ? vMessages() : S.view === "flags" ? vFlags(lastFlagPref) : S.view === "ideas" ? vIdeas() : S.view === "hours" ? vHours() : S.view === "approvals" ? vApprovals() : S.view === "feedback" ? vFeedback() : S.view === "dash" ? vDash() : vBackup();
   Object.keys(draftVals).forEach(k => { const x = document.getElementById(k); if (x && !x.value) x.value = draftVals[k]; });
   const g = document.getElementById("gscroll");
   if (g) { if (sx != null && S.lastView === "schedule") { g.scrollLeft = sx; g.scrollTop = sy; } else { const ti = dayRange().indexOf(TODAY); if (ti > 2) g.scrollLeft = (ti - 2) * S.dayW; } }
   const c2 = document.getElementById("chatlist"); if (c2 && (atBottom || S.lastView !== "messages")) c2.scrollTop = c2.scrollHeight;
+  if (sameView) {
+    el.querySelectorAll(INNER_SCROLL).forEach((x, i) => { if (inner[i] && x.id !== "gscroll" && x.id !== "chatlist") { x.scrollTop = inner[i][0]; x.scrollLeft = inner[i][1]; } });
+    if (window.scrollY !== pageY || window.scrollX !== pageX) window.scrollTo(pageX, pageY);
+  }
   S.lastView = S.view;
   drawLinks();
-  if (focusId) { const f = document.getElementById(focusId); if (f && f !== document.activeElement) { f.focus(); try { if (selStart != null) f.setSelectionRange(selStart, selStart); } catch (e) {} } }
+  if (focusId) { const f = document.getElementById(focusId); if (f && f !== document.activeElement) { f.focus({ preventScroll: true }); try { if (selStart != null) f.setSelectionRange(selStart, selStart); } catch (e) {} } }
   bindForms();
 }
 function go(id, pref) {
@@ -2570,7 +2580,8 @@ fromHash(); renderTabs();
   if (!db) { clearTimeout(slow); S.dbMissing = true; setSync("bad", "Offline copy"); render(); return; }
   S.db = db;
   const onErr = e => { setSync("bad", e && e.code === "revoked" ? "Access changed" : "Disconnected"); };
-  const reRender = () => { if (!drag) render(); };
+  let rrQueued = false;
+  const reRender = () => { if (drag || rrQueued) return; rrQueued = true; requestAnimationFrame(() => { rrQueued = false; if (!drag) render(); }); };
   const sub = (col, key, first) => db.collection(col).onSnapshot(snap => {
     const next = {}; snap.docs.forEach(d => { next[d.id] = Object.assign({ id: d.id }, d.data()); });
     S[key] = next;
