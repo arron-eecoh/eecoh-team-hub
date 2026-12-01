@@ -2694,7 +2694,14 @@ fromHash(); renderTabs();
   S.db = db;
   const onErr = e => { setSync("bad", e && e.code === "revoked" ? "Access changed" : "Disconnected"); };
   let rrQueued = false;
-  const reRender = () => { if (drag || rrQueued) return; rrQueued = true; requestAnimationFrame(() => { rrQueued = false; if (!drag) render(); }); };
+  /* a redraw replaces the page, which closes any open dropdown or date picker: wait until the person has picked */
+  const picking = () => { const a = document.activeElement; return !!(a && a.closest && a.closest("#view") && (a.tagName === "SELECT" || (a.tagName === "INPUT" && /^(date|time|datetime-local|month|week|color)$/.test(a.type)))); };
+  let rrWaiting = false;
+  const reRender = () => {
+    if (drag || rrQueued) return;
+    if (picking()) { if (!rrWaiting) { rrWaiting = true; const go = () => { rrWaiting = false; document.removeEventListener("focusout", go, true); setTimeout(reRender, 0); }; document.addEventListener("focusout", go, true); } return; }
+    rrQueued = true; requestAnimationFrame(() => { rrQueued = false; if (drag) return; if (picking()) { reRender(); return; } render(); });
+  };
   const sub = (col, key, first) => db.collection(col).onSnapshot(snap => {
     const next = {}; snap.docs.forEach(d => { next[d.id] = Object.assign({ id: d.id }, d.data()); });
     S[key] = next;
