@@ -239,9 +239,9 @@ label.f input::-webkit-date-and-time-value { text-align: left; min-height: 1.3em
 <style>
 .o-Jo { background: var(--p-jo-s); color: var(--p-jo); } .b-Jo { background: var(--p-jo); }
 /* additions: key-date categories, calendar, sticky schedule, comments, chat, modal */
-:root { --p-jo: #A23E6B; --p-jo-s: #F6E0EA; --k-launch: #2F5D46; --k-launch-s: #DDEBE2; --k-ship: #3B6E94; --k-ship-s: #DCE9F3; --k-holiday: #B67A0A; --k-holiday-s: #F8EACB; --k-phase: #7A6A9A; --k-phase-s: #ECE7F4; --k-team: #6B4FA3; --k-team-s: #E8E0F5; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --p-jo: #E58AB2; --p-jo-s: #3D2230; --k-launch: #7DBE9A; --k-launch-s: #223A2C; --k-ship: #8DB9DB; --k-ship-s: #21323F; --k-holiday: #E5B04A; --k-holiday-s: #3A3020; --k-phase: #B7A8D6; --k-phase-s: #2B2740; --k-team: #B49BE6; --k-team-s: #2E2744; } }
-:root[data-theme="dark"] { --p-jo: #E58AB2; --p-jo-s: #3D2230; --k-launch: #7DBE9A; --k-launch-s: #223A2C; --k-ship: #8DB9DB; --k-ship-s: #21323F; --k-holiday: #E5B04A; --k-holiday-s: #3A3020; --k-phase: #B7A8D6; --k-phase-s: #2B2740; --k-team: #B49BE6; --k-team-s: #2E2744; }
+:root { --p-jo: #A23E6B; --p-jo-s: #F6E0EA; --k-launch: #2F5D46; --k-launch-s: #DDEBE2; --k-ship: #3B6E94; --k-ship-s: #DCE9F3; --k-holiday: #B67A0A; --k-holiday-s: #F8EACB; --k-phase: #7A6A9A; --k-phase-s: #ECE7F4; --k-team: #6B4FA3; --k-team-s: #E8E0F5; --k-other: #5F6B66; --k-other-s: #E7EBE9; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --p-jo: #E58AB2; --p-jo-s: #3D2230; --k-launch: #7DBE9A; --k-launch-s: #223A2C; --k-ship: #8DB9DB; --k-ship-s: #21323F; --k-holiday: #E5B04A; --k-holiday-s: #3A3020; --k-phase: #B7A8D6; --k-phase-s: #2B2740; --k-team: #B49BE6; --k-team-s: #2E2744; --k-other: #AEB8B3; --k-other-s: #2A302D; } }
+:root[data-theme="dark"] { --p-jo: #E58AB2; --p-jo-s: #3D2230; --k-launch: #7DBE9A; --k-launch-s: #223A2C; --k-ship: #8DB9DB; --k-ship-s: #21323F; --k-holiday: #E5B04A; --k-holiday-s: #3A3020; --k-phase: #B7A8D6; --k-phase-s: #2B2740; --k-team: #B49BE6; --k-team-s: #2E2744; --k-other: #AEB8B3; --k-other-s: #2A302D; }
 
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; background: var(--surface); }
 .seg button { border: 0; background: none; padding: 6px 12px; font-size: 13px; font-weight: 500; color: var(--muted); }
@@ -295,7 +295,7 @@ label.f input::-webkit-date-and-time-value { text-align: left; min-height: 1.3em
 .kd { display: flex; gap: 3px; flex-wrap: wrap; align-items: center; font: 500 10.5px var(--mono); color: var(--muted); margin-top: auto; }
 .kd i { width: 7px; height: 7px; border-radius: 50%; }
 .c-launch { --c: var(--k-launch); --cs: var(--k-launch-s); } .c-ship { --c: var(--k-ship); --cs: var(--k-ship-s); }
-.c-holiday { --c: var(--k-holiday); --cs: var(--k-holiday-s); } .c-phase { --c: var(--k-phase); --cs: var(--k-phase-s); } .c-team { --c: var(--k-team); --cs: var(--k-team-s); }
+.c-holiday { --c: var(--k-holiday); --cs: var(--k-holiday-s); } .c-phase { --c: var(--k-phase); --cs: var(--k-phase-s); } .c-team { --c: var(--k-team); --cs: var(--k-team-s); } .c-other { --c: var(--k-other); --cs: var(--k-other-s); }
 .kev { display: grid; grid-template-columns: 6px minmax(0, 1fr) auto; gap: 10px; padding: 10px 16px; border-top: 1px solid var(--line); }
 .kev:first-child { border-top: 0; }
 .kev .sw { border-radius: 6px; background: var(--c); }
@@ -510,7 +510,7 @@ const DEFAULT_CLIENTS = [
   { id: "BM-26-003", name: "Viviana Pryor (A Kite for Two)" }, { id: "BM-26-004", name: "Vincent Lacape (nurture)" },
   { id: "BM-26-005", name: "East Lewis (Illuminis Publishing)" }, { id: "TWWS", name: "The Warmth We Share (our own book)" }
 ];
-const CATS = { launch: "Launch and offers", ship: "Fulfillment and shipping", holiday: "Holidays and shopping days", phase: "Holiday sales phases", team: "Team meetings" };
+const CATS = { launch: "Launch and offers", ship: "Fulfillment and shipping", holiday: "Holidays and shopping days", phase: "Holiday sales phases", team: "Team meetings", other: "Other" };
 const MENTION = { arron: "Arron", lucia: "Lucia", florencia: "Florencia", flor: "Florencia", luciana: "Luciana", jo: "Jo", joanna: "Jo" };
 const LKEY = "eecoh-hub-v3";
 const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"], WD = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
