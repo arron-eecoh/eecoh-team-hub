@@ -1802,22 +1802,67 @@ function vFlags(pref) {
 
 function ideaHTML(i) {
   const votes = i.votes || [], mine = votes.includes(S.me);
-  const stc = i.status === "Scheduled" ? "st-done" : i.status === "Voting" ? "st-today" : i.status === "Shaped" ? "st-prog" : "";
+  const stc = i.status === "Scheduled" ? "st-done" : i.status === "Voting" ? "st-today" : i.status === "Shaped" ? "st-prog" : i.status === "Approved" ? "st-done" : "";
+  if (i.status === "Approved") return parkHTML(i, votes, mine);
   return '<div class="icard"><div><div class="row"><h3>' + esc(i.title) + '</h3><span class="pill ' + stc + '">' + esc(i.status || "Raw") + "</span></div>" +
     (i.desc ? "<p>" + esc(i.desc) + "</p>" : "") +
     '<div class="row small muted"><span class="num">' + esc(i.effort) + " h</span><span>Impact " + ["", "low", "medium", "high"][+i.impact || 1] + "</span><span>Best fit " + ownerPill(i.skill || "To assign") + "</span><span>From " + esc(i.by || "") + "</span>" + (i.assigned ? "<span>Scheduled for " + ownerPill(i.assigned) + "</span>" : "") + "</div>" +
     '<div class="row" style="margin-top:8px">' + (i.status !== "Scheduled" ? (i.status === "Raw" ? '<button class="btn sm" type="button" data-istatus="Shaped" data-idea="' + i.id + '">Mark shaped</button>' : "") +
+      (isLead() ? '<button class="btn sm pri" type="button" data-iapprove="' + i.id + '">Approve to parking lot</button>' : "") +
       '<button class="btn sm" type="button" data-istatus="Voting" data-idea="' + i.id + '">Open team vote</button>' +
       '<select class="sel" data-ischedsel="' + i.id + '" aria-label="Schedule for"><option value="">Schedule for…</option>' + TEAM.concat("Arron").map(p => "<option>" + p + "</option>").join("") + "</select>" +
       '<button class="btn sm" type="button" data-istatus="Parked" data-idea="' + i.id + '">Park</button>' : "") +
       '<button class="btn sm ghost" type="button" data-idel="' + i.id + '">' + (S.confirmIdel === i.id ? "Click again to delete" : "Delete") + "</button></div></div>" +
     '<button class="vote" type="button" data-vote="' + i.id + '" aria-pressed="' + mine + '" aria-label="Vote for ' + esc(i.title) + '"><span>▲</span><b>' + votes.length + '</b><span class="small">vote' + (votes.length === 1 ? "" : "s") + "</span></button></div>";
 }
+/* ---- parking lot: approved ideas waiting for time, with a priority and a target month ---- */
+const monthTxt = ym => { if (!ym) return "No month yet"; const [y, m] = ym.split("-").map(Number); return MON[m - 1] + " " + y; };
+function parkHTML(i, votes, mine) {
+  return '<div class="icard"><div><div class="row"><h3>' + esc(i.title) + '</h3><span class="prchip pr-' + esc(i.prio || "Medium") + '">' + esc(i.prio || "Medium") + '</span><span class="pill">' + esc(monthTxt(i.target)) + "</span></div>" +
+    (i.desc ? "<p>" + esc(i.desc) + "</p>" : "") +
+    '<div class="row small muted"><span class="num">' + esc(i.effort) + " h</span><span>Best fit " + ownerPill(i.skill || "To assign") + "</span><span>From " + esc(i.by || "") + "</span>" + (i.approvedBy ? "<span>Approved by " + esc(i.approvedBy) + (i.approvedAt ? ", " + esc(fmt(String(i.approvedAt).slice(0, 10))) : "") + "</span>" : "") + "</div>" +
+    (isLead() ? '<div class="row" style="margin-top:8px"><select class="sel" data-ischedsel="' + i.id + '" aria-label="Make it a task for"><option value="">Make it a task for…</option>' + TEAM.concat("Arron").map(p => "<option>" + p + "</option>").join("") + "</select>" +
+      '<button class="btn sm" type="button" data-iapprove="' + i.id + '">Change priority or month</button><button class="btn sm ghost" type="button" data-istatus="Shaped" data-idea="' + i.id + '">Take out of parking lot</button></div>' : "") + "</div>" +
+    '<button class="vote" type="button" data-vote="' + i.id + '" aria-pressed="' + mine + '" aria-label="Vote for ' + esc(i.title) + '"><span>▲</span><b>' + votes.length + '</b><span class="small">vote' + (votes.length === 1 ? "" : "s") + "</span></button></div>";
+}
+function openApprove(id) {
+  const i = S.ideas[id]; if (!i || !isLead()) return;
+  const d = pd(REAL_TODAY), next = d.getFullYear() + "-" + String(d.getMonth() + 2 > 12 ? 1 : d.getMonth() + 2).padStart(2, "0");
+  const nextYm = d.getMonth() === 11 ? (d.getFullYear() + 1) + "-01" : next;
+  document.getElementById("modalRoot").innerHTML = '<div class="scrim" data-mclose style="z-index:21"></div><div class="modal" role="dialog" aria-modal="true" aria-labelledby="apT"><h2 id="apT">Parking lot: "' + esc(i.title) + '"</h2>' +
+    '<p class="muted small">Approved ideas wait here until there is time. Turning one into a task later does not need another vote.</p>' +
+    '<div style="display:grid;gap:10px;margin-top:10px"><label class="small">Priority<br><select class="sel" id="apPrio">' + PRIOS.map(p => "<option" + (p === (i.prio || "Medium") ? " selected" : "") + ">" + p + "</option>").join("") + "</select></label>" +
+    '<label class="small">Estimated month<br><input type="month" id="apMonth" value="' + esc(i.target || nextYm) + '"></label>' +
+    '<div class="row"><button class="btn pri" type="button" data-apgo="' + id + '">Save to parking lot</button><button class="btn ghost" type="button" data-mclose>Cancel</button></div></div></div>';
+}
+function saveApprove(id) {
+  const i = S.ideas[id]; if (!i || !isLead()) return;
+  const prio = (document.getElementById("apPrio") || {}).value || "Medium", target = (document.getElementById("apMonth") || {}).value || "";
+  if (!target) { toast("Pick an estimated month."); return; }
+  closeModal();
+  const was = i.status === "Approved";
+  const doc = Object.assign({}, i, { status: "Approved", prio, target }, was ? {} : { approvedBy: S.me, approvedAt: nowStamp() }); delete doc.id;
+  commit([{ path: "ideas/" + id, before: before(S.ideas, id), after: stamp(doc) }], (was ? "Updated parking lot: " : "Approved to parking lot: ") + i.title, { skipGate: true, details: prio + " priority, " + monthTxt(target) });
+}
+/* an approved idea becomes a task right away, from its target month on, keeping its priority */
+function parkToTask(i, person) {
+  const c = cap(person) || 2, len = Math.max(1, Math.ceil((+i.effort || 2) / c));
+  const from = i.target && i.target + "-01" > addWork(TODAY, 1) ? addWork(i.target + "-01", 0) : addWork(TODAY, 1);
+  const start = nextOpenDay(person, Math.min(+i.effort || 2, c), isWork(from) ? from : addWork(from, 1));
+  const nid = uid("t"), order = tasks().reduce((m, x) => Math.max(m, x.order || 0), 0) + 1;
+  const tdoc = { item: i.title, project: "Ideas", group: "From ideas", owner: person, status: "Not started", prio: i.prio || "Medium", start, end: addWork(start, len - 1), hrs: +i.effort || 2, dep: "", notes: i.desc || "", order, client: "BM-26-000", parent: "" };
+  const idoc = Object.assign({}, i, { status: "Scheduled", assigned: person }); delete idoc.id;
+  commit([{ path: "tasks/" + nid, before: null, after: stamp(tdoc) }, { path: "ideas/" + i.id, before: before(S.ideas, i.id), after: stamp(idoc) }],
+    "Idea to task: " + i.title + " for " + person, { skipGate: true, details: fmt(start, true) + (len > 1 ? " to " + fmt(addWork(start, len - 1), true) : "") + ", " + (i.prio || "Medium") + " priority" });
+}
+
 function vIdeas() {
-  const order = { Voting: 0, Shaped: 1, Raw: 2, Scheduled: 3, Parked: 4 };
+  const order = { Voting: 0, Shaped: 1, Raw: 2, Approved: 3, Scheduled: 4, Parked: 5 };
   const ideas = Object.values(S.ideas).sort((a, b) => (order[a.status] || 2) - (order[b.status] || 2) || (b.votes || []).length - (a.votes || []).length);
   return '<div class="vhead"><div><h2>Ideas</h2><p>Ideas waiting for time. Vote on the ones you think matter. Scheduling one turns it into a task at the person\'s next open day.</p></div></div>' +
-    '<div class="grid2"><div class="panel">' + (ideas.length ? ideas.map(ideaHTML).join("") : '<div class="empty">No ideas yet. Add one here, or Arron can tell Claude in chat and it lands here.</div>') + "</div>" +
+    '<div class="grid2"><div class="panel">' + (ideas.length ? (() => { const park = ideas.filter(i => i.status === "Approved").sort((a, b) => (a.target || "9").localeCompare(b.target || "9") || PRIOS.indexOf(a.prio || "Medium") - PRIOS.indexOf(b.prio || "Medium")), rest = ideas.filter(i => i.status !== "Approved"), open = rest.filter(i => i.status !== "Scheduled" && i.status !== "Parked"), closed = rest.filter(i => i.status === "Scheduled" || i.status === "Parked");
+      const head = t => '<div class="sec" style="margin:10px 14px 4px">' + t + "</div>";
+      return (open.length ? open.map(ideaHTML).join("") : "") + head("Parking lot (" + park.length + ")") + (park.length ? park.map(ideaHTML).join("") : '<div class="empty">No approved ideas waiting.' + (isLead() ? " Use Approve to parking lot on an idea." : "") + "</div>") + (closed.length ? head("Scheduled or set aside") + closed.map(ideaHTML).join("") : ""); })() : '<div class="empty">No ideas yet. Add one here, or Arron can tell Claude in chat and it lands here.</div>') + "</div>" +
     '<div><div class="panel pad"><h3 style="font-size:16px;margin-bottom:10px">Add an idea</h3><form class="add" id="ideaForm">' +
       '<label class="f" for="iTitle">Idea<input id="iTitle" required maxlength="90" placeholder="Short name"></label>' +
       '<label class="f" for="iDesc">What and why<textarea id="iDesc" placeholder="One or two lines"></textarea></label>' +
@@ -2390,7 +2435,7 @@ function renderTabs() {
     if (v.id === "messages" && un) b = '<span class="badge hot num">' + un + "</span>";
     if (v.id === "approvals") { const n = awaitingMe().length; if (n) b = '<span class="badge hot num">' + n + "</span>"; else if (pendingReqs().length) b = '<span class="badge num">' + pendingReqs().length + "</span>"; }
     if (v.id === "flags" && allFlags) b = '<span class="badge num">' + allFlags + "</span>";
-    if (v.id === "ideas") { const n = Object.values(S.ideas).filter(i => i.status !== "Parked" && i.status !== "Scheduled").length; if (n) b = '<span class="badge num">' + n + "</span>"; }
+    if (v.id === "ideas") { const n = Object.values(S.ideas).filter(i => i.status !== "Parked" && i.status !== "Scheduled" && i.status !== "Approved").length; if (n) b = '<span class="badge num">' + n + "</span>"; }
     if (v.id === "feedback" && isLead()) { const n = fbs().filter(f => (f.status || "new") === "new").length; if (n) b = '<span class="badge num">' + n + "</span>"; }
     return '<button class="tab" role="tab" type="button" data-view="' + v.id + '" aria-selected="' + (S.view === v.id) + '">' + v.name + b + "</button>";
   }).join("");
@@ -2502,6 +2547,8 @@ document.addEventListener("click", e => {
   if ((x = q("[data-msdate]"))) { const m = msOf(x.dataset.msdate); commit([{ path: "milestones/" + m.id, before: before(S.milestones, m.id), after: stamp(Object.assign({}, m, { date: x.dataset.day })) }], "Moved deadline of " + m.title + " to " + fmt(x.dataset.day, true)); return; }
   if ((x = q("[data-msnudge]"))) { msNudge(x.dataset.msnudge, x.dataset.msid); return; }
   if ((x = q("[data-colors]"))) { openColors(); return; }
+  if ((x = q("[data-iapprove]"))) { openApprove(x.dataset.iapprove); return; }
+  if ((x = q("[data-apgo]"))) { saveApprove(x.dataset.apgo); return; }
   if ((x = q("[data-projects]"))) { openProjects(); return; }
   if ((x = q("[data-pjadd]"))) { addProject(); return; }
   if ((x = q("[data-pickcolor]"))) { const [k, n, c] = x.dataset.pickcolor.split("|"); pickColor(k, n, c); return; }
@@ -2607,7 +2654,7 @@ document.addEventListener("change", e => {
   if (t.matches("[data-msadd]") && t.value) { const mid = t.dataset.msadd, tk = task(t.value); commit([changeTask(tk.id, { ms: mid })], "Linked " + tk.item + " to " + msOf(mid).title).then(() => openMs(mid)); return; }
   if (t.matches("[data-reassign]") && t.value) { const k = task(t.dataset.reassign); saveTask(k.id, { owner: t.value }, "Gave " + k.item + " to " + t.value); return; }
   if (t.matches("[data-fwd]") && t.value) { const f = S.flags[t.dataset.fwd]; commit([{ path: "flags/" + f.id, before: before(S.flags, f.id), after: stamp(Object.assign({}, f, { to: t.value })) }], "Passed flag to " + t.value, { notify: [{ to: t.value, type: "flag", taskId: f.task, text: S.me + " passed you a flag: " + f.msg }] }); return; }
-  if (t.matches("[data-ischedsel]") && t.value) { ideaToTask(S.ideas[t.dataset.ischedsel], t.value); return; }
+  if (t.matches("[data-ischedsel]") && t.value) { const ii = S.ideas[t.dataset.ischedsel]; if (ii.status === "Approved" && isLead()) parkToTask(ii, t.value); else ideaToTask(ii, t.value); return; }
   if (t.matches("[data-pjname]")) { const id = t.dataset.pjname, v = t.value.trim(), c = clients().find(x => x.id === id); if (!isLead() || !c || !v || v === c.name) return; saveProjects(clients().map(x => x.id === id ? Object.assign({}, x, { name: v }) : Object.assign({}, x)), "Renamed project " + id + " to " + v); return; }
   if (t.matches("[data-cap]")) { const p = t.dataset.cap, v = t.value === "" ? "" : Math.max(0, +t.value); commit([{ path: "people/" + p, before: before(S.people, p), after: stamp(Object.assign({}, S.people[p] || {}, { cap: v })) }], p + "'s daily hours set to " + v); return; }
   if (t.matches("[data-pemail]")) { const p = t.dataset.pemail, v = t.value.trim(); commit([{ path: "people/" + p, before: before(S.people, p), after: stamp(Object.assign({}, S.people[p] || {}, { email: v })) }], p + "'s email set to " + v); return; }
