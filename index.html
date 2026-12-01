@@ -1643,7 +1643,7 @@ function kevHTML(e) {
 /* --- team load --- */
 function vLoad() {
   const days = workdays(TODAY, addWork(TODAY, 9)), m = loadMap(days);
-  const lead = S.isOwner;
+  const lead = isLead(); /* Arron and Lucia edit hours per day and notification emails */
   const head = "<tr><th></th>" + days.map(d => "<th" + (d === TODAY ? ' style="color:var(--accent)"' : "") + ">" + WD[pd(d).getDay()] + " " + pd(d).getDate() + "</th>").join("") + "<th>Next 5 days</th></tr>";
   const rows = PEOPLE_ORDER.map(p => {
     const c = cap(p);
@@ -1668,7 +1668,7 @@ function vLoad() {
         : '<p class="muted small" style="margin:4px 0 0">No ideas waiting yet. Add some on the Ideas tab, or tell Claude in chat.</p>') + "</div>";
   }).join("");
   const team = '<div class="sec">Team details</div><div class="panel pad"><div class="fgrid">' + PEOPLE_ORDER.map(p => '<div class="f3" style="align-items:end"><b style="align-self:center">' + p + '</b><label class="f">Email for notifications<input type="email" data-pemail="' + p + '" value="' + esc(emailOf(p)) + '"' + (lead ? "" : " disabled") + '></label><label class="f">Hours per day<input type="number" step="0.1" min="0" max="12" data-cap="' + p + '" value="' + (cap(p) == null ? "" : cap(p)) + '"' + (lead && p !== "Arron" && p !== "Jo" ? "" : " disabled") + "></label></div>").join("") + "</div>" +
-    (lead ? "" : '<p class="small muted" style="margin:8px 0 0">Only Arron can change these.</p>') + "</div>";
+    (lead ? "" : '<p class="small muted" style="margin:8px 0 0">Only Arron and Lucia can change these.</p>') + "</div>";
   return '<div class="vhead"><div><h2>Team load</h2><p>Planned hours per day against each person\'s usual daily hours. Overdue work is counted on today. Tap a cell to see and move that day\'s tasks.</p></div>' +
     '<div class="row"><button class="btn sm" type="button" data-colors>Colours</button></div>' +
     '<div class="legend"><span><i class="c1"></i>Fits</span><span><i class="c2"></i>Full</span><span><i class="c3"></i>Over</span></div></div>' +
