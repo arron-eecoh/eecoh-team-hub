@@ -475,6 +475,7 @@ tr.gone td { text-decoration: line-through; color: var(--muted); }
     <div class="bar1">
       <div class="brand"><h1>EECOH Team Hub</h1><span class="sync" id="sync"><i></i><span>Connecting</span></span><span class="presence" id="presence" aria-live="polite"></span></div>
       <button class="btn pri" type="button" data-newtask>+ New task</button>
+      <button class="btn sm ghost" type="button" data-projects>Projects</button>
       <button class="btn sm ghost colbtn" type="button" data-colors aria-label="Colours"><span class="dots" aria-hidden="true"><i class="b-Florencia"></i><i class="b-Lucia"></i><i class="b-Luciana"></i></span><span class="lbl">Colours</span></button>
       <span class="viewer"><span id="meName"></span><select id="meSel" hidden><option>Arron</option><option>Lucia</option><option value="Florencia">Flor</option><option>Luciana</option><option>Jo</option></select><button class="btn sm" type="button" onclick="HUB_SIGNOUT()">Sign out</button></span>
     </div>
@@ -1173,6 +1174,32 @@ function openColors() {
     '<div class="sec">Priority</div><div class="panel pad small"><span class="prchip pr-High">High</span> <span class="prchip pr-Medium">Medium</span> <span class="prchip pr-Low">Low</span> <span class="muted">Fixed, so they mean the same thing to everyone.</span></div>' +
     '<div class="row" style="margin-top:12px"><button class="btn" type="button" data-mclose>Done</button></div></div>';
 }
+/* ===================== projects: anyone adds, Arron and Lucia rename ===================== */
+function openProjects(msg) {
+  const canEdit = isLead();
+  document.getElementById("modalRoot").innerHTML = '<div class="scrim" data-mclose style="z-index:21"></div><div class="modal" role="dialog" aria-modal="true" aria-labelledby="prT"><h2 id="prT">Projects</h2>' +
+    '<p class="small muted" style="margin-top:0">These show up everywhere you pick a client or project: tasks, milestones, hours and filters. Anyone can add one.' + (canEdit ? " You can also rename them." : " Arron and Lucia can rename them.") + "</p>" +
+    '<div class="panel" style="max-height:280px;overflow:auto">' + clients().map(c => '<div class="swperson">' + clientPill(c.id) + " " +
+      (canEdit ? '<input type="text" data-pjname="' + esc(c.id) + '" value="' + esc(c.name) + '" aria-label="Name of ' + esc(c.id) + '" style="flex:1;min-width:0">' : '<span class="small muted">' + esc(c.name) + "</span>") +
+      (isHeld(c.id) ? ' <span class="pill st-hold">On hold</span>' : "") + "</div>").join("") + "</div>" +
+    '<div class="sec">Add a project</div><div style="display:grid;gap:8px">' +
+    '<label class="small">Short code (shows on every task, for example SWEAT)<br><input type="text" id="pjId" maxlength="14" placeholder="SWEAT"></label>' +
+    '<label class="small">Full name<br><input type="text" id="pjName" maxlength="80" placeholder="Sweat Equity Series"></label>' +
+    (msg ? '<p class="small" style="color:var(--bad);margin:0">' + esc(msg) + "</p>" : "") +
+    '<div class="row"><button class="btn pri" type="button" data-pjadd>Add project</button><button class="btn ghost" type="button" data-mclose>Done</button></div></div></div>';
+  const f = document.getElementById("pjId"); if (f && !msg) f.focus();
+}
+function saveProjects(list, label) {
+  return commit([{ path: "meta/clients", before: before(S.meta, "clients"), after: stamp(Object.assign({}, S.meta.clients || {}, { list })) }], label, { skipGate: true });
+}
+function addProject() {
+  const id = ((document.getElementById("pjId") || {}).value || "").trim(), name = ((document.getElementById("pjName") || {}).value || "").trim();
+  if (!id || !name) { openProjects("Add both a short code and a full name."); return; }
+  if (clients().some(c => c.id.toLowerCase() === id.toLowerCase())) { openProjects("That short code is already used. Pick another one."); return; }
+  const list = clients().map(c => Object.assign({}, c)).concat([{ id, name }]);
+  saveProjects(list, "Added project: " + name + " (" + id + ")"); setTimeout(() => openProjects(), 50);
+}
+
 function pickColor(kind, name, key) {
   const cur = Object.assign({}, colorsDoc(kind)); delete cur.id;
   /* make the current defaults explicit so nobody silently lands on a taken colour */
@@ -2458,6 +2485,8 @@ document.addEventListener("click", e => {
   if ((x = q("[data-msdate]"))) { const m = msOf(x.dataset.msdate); commit([{ path: "milestones/" + m.id, before: before(S.milestones, m.id), after: stamp(Object.assign({}, m, { date: x.dataset.day })) }], "Moved deadline of " + m.title + " to " + fmt(x.dataset.day, true)); return; }
   if ((x = q("[data-msnudge]"))) { msNudge(x.dataset.msnudge, x.dataset.msid); return; }
   if ((x = q("[data-colors]"))) { openColors(); return; }
+  if ((x = q("[data-projects]"))) { openProjects(); return; }
+  if ((x = q("[data-pjadd]"))) { addProject(); return; }
   if ((x = q("[data-pickcolor]"))) { const [k, n, c] = x.dataset.pickcolor.split("|"); pickColor(k, n, c); return; }
   if ((x = q("[data-colorby]"))) { S.colorBy = x.dataset.colorby; saveLocal(); S.lastView = null; render(); return; }
   if ((x = q("[data-crit]"))) { S.crit = !S.crit; saveLocal(); S.lastView = null; render(); return; }
@@ -2562,6 +2591,7 @@ document.addEventListener("change", e => {
   if (t.matches("[data-reassign]") && t.value) { const k = task(t.dataset.reassign); saveTask(k.id, { owner: t.value }, "Gave " + k.item + " to " + t.value); return; }
   if (t.matches("[data-fwd]") && t.value) { const f = S.flags[t.dataset.fwd]; commit([{ path: "flags/" + f.id, before: before(S.flags, f.id), after: stamp(Object.assign({}, f, { to: t.value })) }], "Passed flag to " + t.value, { notify: [{ to: t.value, type: "flag", taskId: f.task, text: S.me + " passed you a flag: " + f.msg }] }); return; }
   if (t.matches("[data-ischedsel]") && t.value) { ideaToTask(S.ideas[t.dataset.ischedsel], t.value); return; }
+  if (t.matches("[data-pjname]")) { const id = t.dataset.pjname, v = t.value.trim(), c = clients().find(x => x.id === id); if (!isLead() || !c || !v || v === c.name) return; saveProjects(clients().map(x => x.id === id ? Object.assign({}, x, { name: v }) : Object.assign({}, x)), "Renamed project " + id + " to " + v); return; }
   if (t.matches("[data-cap]")) { const p = t.dataset.cap, v = t.value === "" ? "" : Math.max(0, +t.value); commit([{ path: "people/" + p, before: before(S.people, p), after: stamp(Object.assign({}, S.people[p] || {}, { cap: v })) }], p + "'s daily hours set to " + v); return; }
   if (t.matches("[data-pemail]")) { const p = t.dataset.pemail, v = t.value.trim(); commit([{ path: "people/" + p, before: before(S.people, p), after: stamp(Object.assign({}, S.people[p] || {}, { email: v })) }], p + "'s email set to " + v); return; }
   if (t.matches("[data-lf]")) {
