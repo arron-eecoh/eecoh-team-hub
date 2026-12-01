@@ -2267,6 +2267,7 @@ const isLead = () => LEADS.includes(S.me);
 const canCopyFb = () => isLead() || S.me === "Florencia";
 const fbs = () => Object.values(S.feedback || {}).sort((a, b) => (b.at || "").localeCompare(a.at || ""));
 const fbStatus = f => FB_STATUS[f.status] ? f.status : "new";
+const canFbMark = () => isLead() || S.me === "Florencia";
 function fbContext() {
   const t = S.drawer && S.drawer !== "new" ? task(S.drawer) : null, mh = document.querySelector("#modalRoot h2");
   return { view: S.view, where: VIEW_NAME(S.view) + (S.view === "schedule" ? (S.sched === "gantt" ? " (timeline)" : " (calendar)") : ""),
@@ -2289,11 +2290,11 @@ function closeFeedback() { document.getElementById("fbRoot").innerHTML = ""; }
 function fbSave(f, patch, label, o) { const d = Object.assign({}, f, patch); return commit([{ path: "feedback/" + f.id, before: before(S.feedback, f.id), after: stamp(d) }], label, Object.assign({ skipGate: true, noLog: true }, o || {})); }
 const fbShort = f => "\"" + (f.text.length > 80 ? f.text.slice(0, 78) + "…" : f.text) + "\"";
 function fbSetStatus(id, status) {
-  const f = S.feedback[id]; if (!f || !isLead()) return;
+  const f = S.feedback[id]; if (!f || !canFbMark()) return;
   const note = ((document.getElementById("fbr-" + id) || {}).value || "").trim();
   const say = { planned: "added your hub feedback to the next batch of updates", done: "marked your hub feedback as done", declined: "set your hub feedback aside for now", "new": "" }[status];
   fbSave(f, { status, reply: note, replyBy: note ? S.me : (f.replyBy || ""), statusAt: nowStamp(), statusBy: S.me }, "Feedback moved to " + FB_STATUS[status],
-    { notify: say && f.by !== S.me ? [{ to: f.by, type: "feedback", taskId: "", text: S.me + " " + say + ": " + fbShort(f) + (note ? " (" + note + ")" : "") }] : [] });
+    { notify: say ? [...new Set([f.by].concat(LEADS))].filter(p => p !== S.me).map(p => ({ to: p, type: "feedback", taskId: "", text: S.me + " " + (p === f.by ? say : say.replace("your", f.by === "Florencia" ? "Flor's" : f.by + "'s")) + ": " + fbShort(f) + (note ? " (" + note + ")" : "") })) : [] });
 }
 /* All pending feedback (Next batch first, then New, not yet reviewed), as plain text to paste into Claude */
 function fbBatchText() {
@@ -2322,8 +2323,8 @@ function fbHTML(f) {
     (st !== "new" ? '<span class="pill ' + (st === "done" ? "st-done" : st === "planned" ? "st-today" : "") + '">' + FB_STATUS[st] + "</span>" : "") +
     (+f.weight > 1 ? '<span class="pill">' + FB_WEIGHT[+f.weight] + "</span>" : "") + '<span class="muted">' + esc(f.by === "Florencia" ? "Flor" : f.by) + " · " + esc(fmtTime(f.at)) + "</span></div>" +
     '<div class="txt">' + esc(f.text) + '</div><div class="small muted">About ' + esc(fbWhere(f)) + (f.device ? ", on a " + esc(f.device) : "") + (t ? ' <button class="btn ghost sm" type="button" data-task="' + t.id + '">Open task</button>' : "") + "</div>" +
-    (f.reply && !isLead() ? '<div class="small" style="margin-top:6px"><b>' + esc(f.replyBy || "Reply") + ":</b> " + esc(f.reply) + "</div>" : "") +
-    (isLead() ? '<div class="resolve"><input id="fbr-' + f.id + '" value="' + esc(f.reply || "") + '" placeholder="Note back to ' + esc(f.by === "Florencia" ? "Flor" : f.by) + ' (optional)" aria-label="Note back"><select class="sel" data-fbstatus="' + f.id + '" aria-label="Status">' + Object.keys(FB_STATUS).map(k => '<option value="' + k + '"' + (k === st ? " selected" : "") + ">" + FB_STATUS[k] + "</option>").join("") + "</select></div>" : "") +
+    (f.reply || (st !== "new" && f.statusBy) ? '<div class="small" style="margin-top:6px"><b>' + esc(FB_STATUS[st]) + (f.statusBy ? " by " + esc(f.statusBy === "Florencia" ? "Flor" : f.statusBy) : "") + (f.statusAt ? ", " + esc(fmt(String(f.statusAt).slice(0, 10))) : "") + (f.reply ? ":</b> " + esc(f.reply) : "</b>") + "</div>" : "") +
+    (canFbMark() ? '<div class="resolve"><input id="fbr-' + f.id + '" value="' + esc(f.reply || "") + '" placeholder="Note back to ' + esc(f.by === "Florencia" ? "Flor" : f.by) + ' (optional)" aria-label="Note back"><select class="sel" data-fbstatus="' + f.id + '" aria-label="Status">' + Object.keys(FB_STATUS).map(k => '<option value="' + k + '"' + (k === st ? " selected" : "") + ">" + FB_STATUS[k] + "</option>").join("") + "</select></div>" : "") +
     (own && st === "new" ? '<div style="margin-top:6px"><button class="btn sm ghost" type="button" data-fbdel="' + f.id + '">' + (S.confirmFbDel === f.id ? "Click again to delete" : "Delete") + "</button></div>" : "") + "</div>" +
     '<button class="vote" type="button" data-fbvote="' + f.id + '" aria-pressed="' + mine + '"' + (own ? " disabled" : "") + ' aria-label="Me too"><span>▲</span><b>' + votes.length + '</b><span class="small">me too</span></button></div>';
 }
