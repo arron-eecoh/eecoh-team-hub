@@ -1667,6 +1667,22 @@ function kevHTML(e) {
     (e.note ? '<div class="small muted" style="margin-top:4px">' + esc(e.note) + "</div>" : "") + '</div><button class="btn sm" type="button" data-editdate="' + e.id + '">Edit</button></div>';
 }
 
+/* --- one calendar day, in full --- */
+function openDay(ds) {
+  const evs = Object.values(S.dates).filter(e => e.start && e.start <= ds && endOf(e) >= ds).sort((a, b) => a.start.localeCompare(b.start));
+  const ms = byDate(mss().filter(mm => mm.date === ds));
+  const due = sortT(tasks().filter(t => !isDone(t) && t.end === ds));
+  const during = sortT(tasks().filter(t => !isDone(t) && t.start && t.end && t.start <= ds && t.end > ds));
+  const sec = (title, body) => '<div class="sec">' + title + '</div><div class="panel">' + body + "</div>";
+  document.getElementById("modalRoot").innerHTML = '<div class="scrim" data-mclose style="z-index:21"></div><div class="modal wide dayview" role="dialog" aria-modal="true" aria-labelledby="dayT">' +
+    '<div class="row" style="justify-content:space-between;align-items:center"><h2 id="dayT" style="margin:0">' + fmt(ds, true) + '</h2><span class="row"><button class="btn sm" type="button" data-newdate="' + ds + '">+ Key date</button><button class="btn sm ghost" type="button" data-mclose>Close</button></span></div>' +
+    sec("Key dates", evs.length ? evs.map(kevHTML).join("") : '<div class="empty">No key dates this day.</div>') +
+    (ms.length ? sec("Milestones due", ms.map(mm => { const i = msInfo(mm); return '<div class="msov"><div><button class="tlink" type="button" data-ms="' + mm.id + '"><b>' + esc(mm.title || msShort(mm)) + "</b></button> " + msPill(i.status) + '<div class="small muted">' + esc(msLine(mm, i)) + "</div></div></div>"; }).join("")) : "") +
+    sec("Tasks due (" + due.length + ")", due.length ? due.map(t => trow(t)).join("") : '<div class="empty">Nothing due this day.</div>') +
+    (during.length ? sec("Also in progress (" + during.length + ")", during.map(t => trow(t)).join("")) : "") +
+    "</div>";
+}
+
 /* --- team load --- */
 function vLoad() {
   const days = workdays(TODAY, addWork(TODAY, 9)), m = loadMap(days);
@@ -2530,7 +2546,7 @@ document.addEventListener("click", e => {
   if ((x = q("[data-flagtask],[data-flagto]")) && !x.matches("select")) { closeDrawer(); go("flags", { type: x.dataset.flagtype || "blocker", task: x.dataset.flagtask || "", to: x.dataset.flagto || "Lucia" }); return; }
   if ((x = q("[data-readn]"))) { markRead([x.dataset.readn]); if (!x.dataset.task) return; }
   if ((x = q("[data-readall]"))) { markRead(unread().map(n => n.id)); return; }
-  if ((x = q("[data-task]")) && !S.dragMoved) { openTask(x.dataset.task); return; }
+  if ((x = q("[data-task]")) && !S.dragMoved) { if (x.closest("#modalRoot")) closeModal(); openTask(x.dataset.task); return; }
   if ((x = q("[data-tagp]"))) { const ta = document.getElementById(x.dataset.for); if (ta) { const tag = "@" + (x.dataset.tagp === "Florencia" ? "Flor" : x.dataset.tagp) + " "; ta.value = (ta.value && !/\s$/.test(ta.value) ? ta.value + " " : ta.value) + tag; ta.focus(); } return; }
   if ((x = q("[data-sched]"))) { S.sched = x.dataset.sched; saveLocal(); render(); return; }
   if ((x = q("[data-zoom]"))) { S.dayW = +x.dataset.zoom; saveLocal(); S.lastView = null; render(); return; }
@@ -2540,7 +2556,7 @@ document.addEventListener("click", e => {
   if ((x = q("[data-calnav]"))) { const n = +x.dataset.calnav; if (!n) { const d = pd(REAL_TODAY); S.cal = { y: d.getFullYear(), m: d.getMonth() }; S.calSel = REAL_TODAY; } else { const d = new Date(S.cal.y, S.cal.m + n, 1); S.cal = { y: d.getFullYear(), m: d.getMonth() }; S.calSel = null; } render(); return; }
   if ((x = q("[data-calcat]"))) { const k = x.dataset.calcat; S.calHidden[k] = !S.calHidden[k]; render(); return; }
   if ((x = q("[data-caltasks]"))) { S.calTasks = !S.calTasks; render(); return; }
-  if ((x = q("[data-cday]"))) { S.calSel = x.dataset.cday; render(); return; }
+  if ((x = q("[data-cday]"))) { S.calSel = x.dataset.cday; render(); openDay(x.dataset.cday); return; }
   if ((x = q("[data-newdate]"))) { openDate(null, { start: x.dataset.newdate || S.calSel || REAL_TODAY }); return; }
   if ((x = q("[data-editdate]"))) { openDate(x.dataset.editdate); return; }
   if ((x = q("[data-deldate]"))) { const id = x.dataset.deldate; if (S.confirmDdel !== id) { S.confirmDdel = id; x.textContent = "Click again to delete"; return; } S.confirmDdel = null; const d = S.dates[id]; closeModal(); commit([{ path: "dates/" + id, before: before(S.dates, id), after: null }], "Deleted key date: " + d.title); return; }
