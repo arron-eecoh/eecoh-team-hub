@@ -872,7 +872,7 @@ function openMovePicker(id) {
   const nd = nextOpenDay(t.owner, t.hrs, addWork(TODAY, 1)), mon = (() => { let d = addWork(TODAY, 1); while (pd(d).getDay() !== 1) d = addWork(d, 1); return d; })();
   const len = t.start ? span(t) : 1, gated = !(LEADS_SKIP_DATE_APPROVAL && isLead()) && (t.prio === "High" || t.prio === "Medium");
   document.getElementById("modalRoot").innerHTML = '<div class="scrim" data-mclose style="z-index:21"></div><div class="modal" role="dialog" aria-modal="true" aria-labelledby="mvT"><h2 id="mvT">Move "' + esc(t.item) + '"</h2>' +
-    '<p class="muted small">Now ' + rangeTxt(t) + ". It keeps its length (" + len + " workday" + (len === 1 ? "" : "s") + ")." + (gated ? " " + esc(t.prio) + " priority: " + (t.prio === "High" ? "the team votes" : "Lucia approves") + " before it changes." : "") + "</p>" +
+    '<p class="muted small">Now ' + rangeTxt(t) + ". It keeps its length (" + len + " workday" + (len === 1 ? "" : "s") + ")." + (gated ? " " + esc(t.prio) + " priority: " + "Lucia approves" + " before it changes." : "") + "</p>" +
     '<div class="row" style="margin:10px 0"><button class="btn sm" type="button" data-moveday="' + id + '" data-day="' + addWork(TODAY, 1) + '">Tomorrow</button><button class="btn sm" type="button" data-moveday="' + id + '" data-day="' + nd + '">' + esc(t.owner) + "'s next free day (" + fmt(nd, true) + ')</button><button class="btn sm" type="button" data-moveday="' + id + '" data-day="' + mon + '">Next Monday</button></div>' +
     '<label class="small muted" for="mvDate">Or pick a start date</label><div class="row"><input type="date" id="mvDate" value="' + (t.start || TODAY) + '"><button class="btn pri" type="button" data-movego="' + id + '">Move</button><button class="btn ghost" type="button" data-mclose>Cancel</button></div></div>';
 }
@@ -975,7 +975,7 @@ window.addEventListener("resize", () => { clearTimeout(drawLinks.t); drawLinks.t
 
 /* ===================== approvals: big changes need a review ===================== */
 /* Rules (from Arron):
-   - Moving dates, reassigning or deleting a task: High priority goes to a team vote, Medium to Lucia, Low goes straight through (logged).
+   - Moving dates, reassigning or deleting a task: High and Medium priority go to Lucia (Arron when Lucia asks), Low goes straight through (logged).
    - Only Arron and Lucia can set or change priority. Raising a task to High goes to a team vote; every other priority change goes to Lucia.
    - Turning an idea into scheduled work goes to a team vote.
    - Anything that would go to Lucia but was asked for by Lucia goes to Arron instead. Arron's own changes go through the same process.
@@ -1001,7 +1001,7 @@ function classify(changes) {
       direct.push(c); return;
     }
     if (!c.path.startsWith("tasks/") || !b) { direct.push(c); return; }
-    const base = b.prio === "High" ? 2 : b.prio === "Low" ? 0 : 1;
+    const base = b.prio === "Low" ? 0 : 1; /* High and Medium: one approval from Lucia (Arron when Lucia asks); team vote dropped for High, Arron OK Dec 1 */
     if (a === null) {
       if (base > 0) { lvl = Math.max(lvl, base); patches.push({ path: c.path, del: true, prev: b, item: b.item }); lines.push("Delete \"" + b.item + "\""); }
       else direct.push(c);
@@ -1100,12 +1100,12 @@ function reqHTML(r, mode) {
 function vApprovals() {
   const all = Object.values(S.requests || {}).sort((a, b) => (b.at || "").localeCompare(a.at || ""));
   const mine = awaitingMe(), others = all.filter(r => r.status === "pending" && !mine.includes(r)), done = all.filter(r => r.status !== "pending").slice(0, 20);
-  return '<div class="vhead"><div><h2>Approvals</h2><p>Big changes wait here for a review before they happen. High priority work goes to a team vote, Medium goes to Lucia, Low goes straight through. Only Arron and Lucia set priorities.</p></div></div>' +
+  return '<div class="vhead"><div><h2>Approvals</h2><p>Big changes wait here for a review before they happen. High and Medium priority work goes to Lucia (or Arron), Low goes straight through. Only Arron and Lucia set priorities.</p></div></div>' +
     '<div class="grid2"><div><div class="sec" style="margin-top:0">Waiting for you</div><div class="panel">' + (mine.length ? mine.map(r => reqHTML(r)).join("") : '<div class="empty">Nothing waiting for your review.</div>') + "</div>" +
     '<div class="sec">Other open requests</div><div class="panel">' + (others.length ? others.map(r => reqHTML(r)).join("") : '<div class="empty">No other open requests.</div>') + "</div></div>" +
     '<div><div class="sec" style="margin-top:0">Recently decided</div><div class="panel">' + (done.length ? done.map(r => reqHTML(r)).join("") : '<div class="empty">Nothing decided yet.</div>') + "</div>" +
     '<div class="panel pad" style="margin-top:12px"><h3 style="font-size:15px;margin-bottom:6px">How it works</h3><ul class="small" style="margin:0;padding-left:18px;line-height:1.6">' +
-      "<li>Moving, reassigning or deleting a <b>High</b> task: team vote. <b>Medium</b>: Lucia approves. <b>Low</b>: goes straight through.</li>" +
+      "<li>Moving, reassigning or deleting a <b>High</b> or <b>Medium</b> task: Lucia approves (Arron, when Lucia asks). <b>Low</b>: goes straight through.</li>" +
       "<li>Raising a task to <b>High</b>: team vote. Any other priority change: Lucia approves.</li>" +
       "<li>Scheduling an idea as real work: team vote.</li>" +
       "<li>When Lucia asks for something that would go to her, Arron approves it.</li>" +
