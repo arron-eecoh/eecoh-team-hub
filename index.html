@@ -978,7 +978,7 @@ window.addEventListener("resize", () => { clearTimeout(drawLinks.t); drawLinks.t
 /* Rules (from Arron):
    - Moving dates, reassigning or deleting a task: High and Medium priority go to Lucia (Arron when Lucia asks), Low goes straight through (logged).
    - Only Arron and Lucia can set or change priority. Raising a task to High goes to a team vote; every other priority change goes to Lucia.
-   - Turning an idea into scheduled work goes to a team vote.
+   - Turning an idea into scheduled work goes to a team vote, unless Lucia or Arron approved it to the parking lot first (then they schedule it directly).
    - Anything that would go to Lucia but was asked for by Lucia goes to Arron instead. Arron's own changes go through the same process.
    - Team votes pass with more than half of the reviewers approving. Any "ask for changes" sends it back. After 2 workdays Arron has the final say. */
 const GATED = ["start", "end", "owner", "prio"];
@@ -1108,7 +1108,7 @@ function vApprovals() {
     '<div class="panel pad" style="margin-top:12px"><h3 style="font-size:15px;margin-bottom:6px">How it works</h3><ul class="small" style="margin:0;padding-left:18px;line-height:1.6">' +
       "<li>Moving, reassigning or deleting a <b>High</b> or <b>Medium</b> task: Lucia approves (Arron, when Lucia asks). <b>Low</b>: goes straight through.</li>" +
       "<li>Raising a task to <b>High</b>: team vote. Any other priority change: Lucia approves.</li>" +
-      "<li>Scheduling an idea as real work: team vote.</li>" +
+      "<li>Scheduling an idea as real work: team vote. Or Lucia or Arron approve it to the parking lot, with a priority and month, and turn it into a task later with no vote.</li>" +
       "<li>When Lucia asks for something that would go to her, Arron approves it.</li>" +
       "<li>A team vote passes once more than half approve. Anyone can ask for changes, which sends it back with their note. After 2 workdays Arron has the final say.</li>" +
       "<li>Until it's decided, the change shows as a dashed outline on the schedule.</li></ul></div></div></div>";
