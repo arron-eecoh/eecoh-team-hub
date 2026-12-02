@@ -270,6 +270,20 @@ async function boot(src) {
     assert.strictEqual(h.fullLoads(), 2, "full reload after 30 minutes (picks up deletes)");
   });
 
+  await test("the realtime echo of our own save does not redraw again; a real change does", async () => {
+    const h = await boot();
+    h.current().joinOk(); await h.advance(0);
+    const db = await h.ctx.claude.use("db"); let fires = 0;
+    db.collection("tasks").onSnapshot(() => { fires++; }); await h.advance(0);
+    const base = fires;
+    await db.doc("tasks/t1").set({ item: "Saved", hrs: 2, tags: ["a"] }); await h.advance(0);
+    assert.strictEqual(fires, base + 1, "local save redraws once");
+    h.current().emit({ eventType: "UPDATE", new: { col: "tasks", id: "t1", data: { tags: ["a"], hrs: 2, item: "Saved" } } }); await h.advance(0);
+    assert.strictEqual(fires, base + 1, "echo with keys reordered is ignored");
+    h.current().emit({ eventType: "UPDATE", new: { col: "tasks", id: "t1", data: { tags: ["a"], hrs: 3, item: "Saved" } } }); await h.advance(0);
+    assert.strictEqual(fires, base + 2, "a different value redraws");
+  });
+
   console.log(passed + " passed, " + failed + " failed");
   process.exit(failed ? 1 : 0);
 })();

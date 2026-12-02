@@ -174,6 +174,13 @@
     sync().catch(() => { lastCatchUp = Date.now() - CATCHUP_GAP + 10000; catchUpAgain = true; }) // failed: try again in 10 s
       .then(() => { catchingUp = false; if (catchUpAgain) { catchUpAgain = false; catchUp(); } });
   }
+  /* deep equality that ignores key order (jsonb reorders keys): the echo of our own save changes nothing */
+  function same(a, b) {
+    if (a === b) return true;
+    if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return false;
+    const ka = Object.keys(a), kb = Object.keys(b);
+    return ka.length === kb.length && ka.every(k => Object.prototype.hasOwnProperty.call(b, k) && same(a[k], b[k]));
+  }
   function notifyAll() { listeners.forEach(l => l.fire()); }
   function notifyCol(col) { listeners.forEach(l => { if (l.col === col) l.fire(); }); }
 
@@ -250,7 +257,7 @@
         .on("postgres_changes", { event: "*", schema: "public", table: "docs" }, p => {
           if (ch !== channel) return;
           if (p.eventType === "DELETE") { const o = p.old || {}; if (o.col != null) { rows.delete(K(o.col, o.id)); notifyCol(o.col); } }
-          else { const n = p.new; rows.set(K(n.col, n.id), n.data); notifyCol(n.col); }
+          else { const n = p.new, k = K(n.col, n.id); if (rows.has(k) && same(rows.get(k), n.data)) return; rows.set(k, n.data); notifyCol(n.col); }
         });
       channel = ch;
       ch.subscribe(status => {
