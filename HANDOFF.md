@@ -12,7 +12,7 @@ The EECOH Team Hub task app (tasks, Gantt, board, calendar, milestones, approval
 - `index.html` is the original claude.ai artifact hub, nearly unchanged. It still calls `window.claude.use("db" | "user" | "room" | "mcp")`.
 - `shim.js` supplies that API on top of Supabase:
   - Sign-in screen (tap name, then password) using Supabase email/password auth. Session persists per device.
-  - `db`: an in-memory mirror of the `public.docs` table with Firestore-style `collection().onSnapshot / orderBy / limit / add` and `doc().set / delete / onSnapshot`. Live updates via Supabase Realtime `postgres_changes`. Full reload on reconnect and whenever the app becomes visible again (phones pause sockets).
+  - `db`: an in-memory mirror of the `public.docs` table with Firestore-style `collection().onSnapshot / orderBy / limit / add` and `doc().set / delete / onSnapshot`. Live updates via Supabase Realtime `postgres_changes` on one channel. After each SUBSCRIBED it does one catch-up load, at most once a minute; reconnects back off 3s, 6s, 12s … 60s. Coming back to the app or back online does nothing if the channel is still joined. Log, comments and notify load only the newest 300 / 600 / 400 (what the screens show). With `INCREMENTAL_SYNC` on (needs `supabase/migrations/20261202_docs_updated_at.sql`), catch-ups fetch only rows changed since the last sync, with a full reload at most every 30 minutes. Test: `node tests/shim-live.test.js`.
   - `user`: `id()` returns the person's name (Arron, Lucia, Florencia, Luciana, Jo). `isOwner()` and `canEdit()` are true for Arron only.
   - `room`: presence via a Supabase Realtime presence channel.
   - `mcp`: returns null. In-page Gmail sends and Sheet backup/restore are off; the scheduled sender does both.

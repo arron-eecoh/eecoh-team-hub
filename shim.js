@@ -123,15 +123,56 @@
   const split = path => { const p = path.split("/"); return { col: p.slice(0, -1).join("/"), id: p[p.length - 1] }; };
   const err = (code, message) => Object.assign(new Error(message || code), { code });
 
-  async function loadAll() {
-    const next = new Map(); let from = 0;
+  /* Collections the hub only ever shows the newest N of (index.html: log 300, comments 600, notify 400).
+     Older rows stay in the database; they are just not downloaded. */
+  const RECENT = { log: 300, comments: 600, notify: 400 };
+  /* Set to true once Arron has run supabase/migrations/20261202_docs_updated_at.sql
+     (trigger that stamps updated_at on every insert/update, plus an index). Catch-ups then fetch
+     only rows changed since the last sync instead of the whole table. */
+  const INCREMENTAL_SYNC = false;
+  const FULL_EVERY = 30 * 60000; // a full reload (which also picks up deletes) at most every 30 minutes
+  let cursor = null, lastFull = 0;
+  const seen = r => { if (r && r.updated_at && (!cursor || r.updated_at > cursor)) cursor = r.updated_at; };
+  async function pages(build) {
+    const out = []; let from = 0;
     for (;;) {
-      const { data, error } = await sb.from("docs").select("col,id,data").range(from, from + 999);
+      const { data, error } = await build().range(from, from + 999);
       if (error) throw err("unavailable", error.message);
-      data.forEach(r => next.set(K(r.col, r.id), r.data));
-      if (data.length < 1000) break; from += 1000;
+      out.push(...data);
+      if (data.length < 1000) return out; from += 1000;
     }
-    rows.clear(); next.forEach((v, k) => rows.set(k, v)); loaded = true; notifyAll();
+  }
+  const COLS = INCREMENTAL_SYNC ? "col,id,data,updated_at" : "col,id,data";
+  async function loadAll() {
+    const lists = await Promise.all([
+      pages(() => sb.from("docs").select(COLS).not("col", "in", "(" + Object.keys(RECENT).join(",") + ")").order("col").order("id")),
+      ...Object.keys(RECENT).map(c => sb.from("docs").select(COLS).eq("col", c).order("data->>at", { ascending: false, nullsFirst: false }).limit(RECENT[c])
+        .then(({ data, error }) => { if (error) throw err("unavailable", error.message); return data; }))
+    ]);
+    rows.clear(); cursor = null;
+    lists.forEach(l => l.forEach(r => { rows.set(K(r.col, r.id), r.data); seen(r); }));
+    lastFull = Date.now(); loaded = true; notifyAll();
+  }
+  async function loadChanged() {
+    /* overlap a little: updated_at is the writing transaction's start time, which can commit slightly later */
+    const since = new Date(Date.parse(cursor) - 60000).toISOString();
+    const data = await pages(() => sb.from("docs").select("col,id,data,updated_at").gt("updated_at", since).order("updated_at").order("col").order("id"));
+    const cols = new Set();
+    data.forEach(r => { rows.set(K(r.col, r.id), r.data); seen(r); cols.add(r.col); });
+    cols.forEach(notifyCol);
+  }
+  const sync = () => (INCREMENTAL_SYNC && loaded && cursor && Date.now() - lastFull < FULL_EVERY) ? loadChanged() : loadAll();
+
+  /* catch-up: never more than once a minute; a request inside that minute runs when it is up */
+  const CATCHUP_GAP = 60000;
+  let lastCatchUp = 0, catchUpTimer = null, catchingUp = false, catchUpAgain = false;
+  function catchUp() {
+    if (catchingUp) { catchUpAgain = true; return; }
+    const wait = lastCatchUp + CATCHUP_GAP - Date.now();
+    if (wait > 0) { if (!catchUpTimer) catchUpTimer = setTimeout(() => { catchUpTimer = null; catchUp(); }, wait); return; }
+    catchingUp = true; lastCatchUp = Date.now();
+    sync().catch(() => { lastCatchUp = Date.now() - CATCHUP_GAP + 10000; catchUpAgain = true; }) // failed: try again in 10 s
+      .then(() => { catchingUp = false; if (catchUpAgain) { catchUpAgain = false; catchUp(); } });
   }
   function notifyAll() { listeners.forEach(l => l.fire()); }
   function notifyCol(col) { listeners.forEach(l => { if (l.col === col) l.fire(); }); }
@@ -189,28 +230,48 @@
     };
   }
 
-  let channel = null, connecting = false;
-  async function connect() {
-    if (connecting) return; connecting = true;
-    try {
-      if (channel) { try { await sb.removeChannel(channel); } catch (e) {} channel = null; }
-      const { data } = await sb.auth.getSession();
-      if (data && data.session) sb.realtime.setAuth(data.session.access_token);
-      channel = sb.channel("docs-live")
+  /* Exactly one live channel and at most one pending reconnect. Status events from a channel we have
+     already replaced are ignored: removing a channel makes realtime-js report CLOSED on it, and
+     answering that with a reconnect used to loop forever. */
+  let channel = null, retryTimer = null, retryDelay = 3000, firstLoadTimer = null, started = false;
+  const joined = () => !!(channel && channel.state === "joined" && sb.realtime.isConnected());
+  function scheduleReconnect() {
+    if (retryTimer) return;
+    const d = retryDelay; retryDelay = Math.min(retryDelay * 2, 60000);
+    retryTimer = setTimeout(() => { retryTimer = null; connect(); }, d);
+  }
+  function connect() {
+    if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+    const old = channel; channel = null;
+    if (old) sb.removeChannel(old).catch(() => {});
+    sb.auth.getSession().then(({ data }) => { if (data && data.session) sb.realtime.setAuth(data.session.access_token); }).catch(() => {}).then(() => {
+      if (channel) return; // a newer connect() already made one
+      const ch = sb.channel("docs-live")
         .on("postgres_changes", { event: "*", schema: "public", table: "docs" }, p => {
+          if (ch !== channel) return;
           if (p.eventType === "DELETE") { const o = p.old || {}; if (o.col != null) { rows.delete(K(o.col, o.id)); notifyCol(o.col); } }
           else { const n = p.new; rows.set(K(n.col, n.id), n.data); notifyCol(n.col); }
-        })
-        .subscribe(status => {
-          if (status === "SUBSCRIBED") loadAll().catch(() => {});
-          if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") setTimeout(() => { connecting = false; connect(); }, 3000);
         });
-      await loadAll();
-    } finally { connecting = false; }
+      channel = ch;
+      ch.subscribe(status => {
+        if (ch !== channel) return;
+        if (status === "SUBSCRIBED") { retryDelay = 3000; if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; } catchUp(); }
+        else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") scheduleReconnect();
+      });
+    });
+    /* if live updates can't connect at all (a network that blocks them), still show the data */
+    if (!loaded && !firstLoadTimer) firstLoadTimer = setTimeout(() => { if (!loaded && !catchingUp) catchUp(); }, 8000);
   }
-  /* phones pause the connection in the background: catch up as soon as the app is visible again */
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && person) { loadAll().catch(() => connect()); } });
-  window.addEventListener("online", () => { if (person) connect(); });
+  /* phones pause the connection in the background: when the app is visible or back online,
+     reconnect only if the live channel actually dropped; the reconnect does one catch-up */
+  const wake = () => {
+    if (!person || !started || joined()) return;
+    if (channel && channel.state === "joining" && !retryTimer) return; // already on its way back
+    retryDelay = 3000; connect();
+  };
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") wake(); });
+  window.addEventListener("online", wake);
+  const startLive = () => { if (!started) { started = true; connect(); } };
 
   const db = { collection: c => makeQuery(c, {}), doc: p => docRef(p) };
 
@@ -246,7 +307,7 @@
     use: async name => {
       await ready;
       if (name === "user") return user;
-      if (name === "db") { await connect(); return db; }
+      if (name === "db") { startLive(); return db; }
       if (name === "room") { if (!room) room = makeRoom(); return room; }
       return null;
     }
