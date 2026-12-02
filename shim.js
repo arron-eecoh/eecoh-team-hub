@@ -240,7 +240,7 @@
   /* Exactly one live channel and at most one pending reconnect. Status events from a channel we have
      already replaced are ignored: removing a channel makes realtime-js report CLOSED on it, and
      answering that with a reconnect used to loop forever. */
-  let channel = null, retryTimer = null, retryDelay = 3000, firstLoadTimer = null, started = false;
+  let channel = null, retryTimer = null, retryDelay = 3000, firstLoadTimer = null, started = false, channelSeq = 0;
   const joined = () => !!(channel && channel.state === "joined" && sb.realtime.isConnected());
   function scheduleReconnect() {
     if (retryTimer) return;
@@ -253,7 +253,8 @@
     if (old) sb.removeChannel(old).catch(() => {});
     sb.auth.getSession().then(({ data }) => { if (data && data.session) sb.realtime.setAuth(data.session.access_token); }).catch(() => {}).then(() => {
       if (channel) return; // a newer connect() already made one
-      const ch = sb.channel("docs-live")
+      /* a fresh topic each time: the old channel's "leave" must never hit the new one, which shares the socket */
+      const ch = sb.channel("docs-live-" + (++channelSeq))
         .on("postgres_changes", { event: "*", schema: "public", table: "docs" }, p => {
           if (ch !== channel) return;
           if (p.eventType === "DELETE") { const o = p.old || {}; if (o.col != null) { rows.delete(K(o.col, o.id)); notifyCol(o.col); } }

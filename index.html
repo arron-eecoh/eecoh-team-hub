@@ -2792,11 +2792,13 @@ fromHash(); renderTabs();
   const onErr = e => { setSync("bad", e && e.code === "revoked" ? "Access changed" : "Disconnected"); };
   let rrQueued = false;
   /* a redraw replaces the page, which closes any open dropdown or date picker: wait until the person has picked */
-  const picking = () => { const a = document.activeElement; return !!(a && a.closest && a.closest("#view") && (a.tagName === "SELECT" || (a.tagName === "INPUT" && /^(date|time|datetime-local|month|week|color)$/.test(a.type)))); };
+  /* a field stays focused after you pick, so only hold redraws for a short while after you touch it */
+  let pickAt = 0; document.addEventListener("pointerdown", () => { pickAt = Date.now(); }, true); document.addEventListener("keydown", () => { pickAt = Date.now(); }, true);
+  const picking = () => { const a = document.activeElement; return Date.now() - pickAt < 8000 && !!(a && a.closest && a.closest("#view") && (a.tagName === "SELECT" || (a.tagName === "INPUT" && /^(date|time|datetime-local|month|week|color)$/.test(a.type)))); };
   let rrWaiting = false;
   const reRender = () => {
     if (drag || rrQueued) return;
-    if (picking()) { if (!rrWaiting) { rrWaiting = true; const go = () => { rrWaiting = false; document.removeEventListener("focusout", go, true); setTimeout(reRender, 0); }; document.addEventListener("focusout", go, true); } return; }
+    if (picking()) { if (!rrWaiting) { rrWaiting = true; let tm = null; const go = () => { if (!rrWaiting) return; rrWaiting = false; clearTimeout(tm); document.removeEventListener("focusout", go, true); setTimeout(reRender, 0); }; document.addEventListener("focusout", go, true); tm = setTimeout(go, 8000); } return; }
     rrQueued = true; requestAnimationFrame(() => { rrQueued = false; if (drag) return; if (picking()) { reRender(); return; } render(); });
   };
   const sub = (col, key, first) => db.collection(col).onSnapshot(snap => {

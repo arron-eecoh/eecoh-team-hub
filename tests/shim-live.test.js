@@ -105,7 +105,7 @@ function harness(src, opts) {
   vm.createContext(ctx);
   vm.runInContext(src, ctx);
 
-  const docsChannels = () => channels.filter(c => c.topic === "docs-live");
+  const docsChannels = () => channels.filter(c => c.topic.startsWith("docs-live"));
   const current = () => docsChannels().filter(c => c.state !== "closed").slice(-1)[0];
   const fullLoads = () => requests.filter(q => q.kind === "select" && (q.filters.length === 0 || q.filters.some(f => f[0] === "not"))).length;
   const allSelects = () => requests.filter(q => q.kind === "select").length;
@@ -158,6 +158,15 @@ async function boot(src) {
     assert.strictEqual(h.docsChannels().length, 2, "no reconnect loop: " + h.docsChannels().length + " channels after 5 min");
     assert.ok(h.fullLoads() <= 2, "at most one catch-up after the reconnect, got " + (h.fullLoads() - 1));
     assert.strictEqual(h.docsChannels().filter(c => c.state !== "closed").length, 1, "only one open channel");
+  });
+
+  await test("each reconnect uses a fresh channel topic, so leaving the old one can't close the new one", async () => {
+    const h = await boot();
+    h.current().joinOk(); await h.advance(1000);
+    h.current().error(); await h.advance(3000);
+    const t = h.docsChannels().map(c => c.topic);
+    assert.strictEqual(t.length, 2, "one reconnect");
+    assert.notStrictEqual(t[0], t[1], "topics must differ, got " + t.join(", "));
   });
 
   await test("a real CHANNEL_ERROR reconnects with 3s, 6s, 12s, 24s, 48s, 60s, 60s backoff, reset on SUBSCRIBED", async () => {
