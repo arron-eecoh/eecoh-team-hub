@@ -2191,7 +2191,8 @@ const errText = e => {
   return "The backup didn't finish. The hourly sender will try again.";
 };
 let backupTimer = null;
-function scheduleBackup() { if (!S.autoBackup) return; clearTimeout(backupTimer); backupTimer = setTimeout(() => backupNow(false), 20000); }
+/* on Supabase (window.HUB_SB) the hourly sender does the Sheet backup; the in-page path only re-rendered every 20 s */
+function scheduleBackup() { if (!S.autoBackup || window.HUB_SB) return; clearTimeout(backupTimer); backupTimer = setTimeout(() => backupNow(false), 20000); }
 function sheetRows() {
   const T = byOrder(tasks());
   return {
