@@ -670,8 +670,10 @@ function nextOpenDay(person, hrs, from) {
 const queues = {};
 function put(path, data) {
   const run = () => data === null ? S.db.doc(path).delete() : S.db.doc(path).set(data);
-  queues[path] = (queues[path] || Promise.resolve()).then(run, run);
-  return queues[path];
+  const q = queues[path] = (queues[path] || Promise.resolve()).then(run, run);
+  const done = () => { if (queues[path] === q) delete queues[path]; };
+  q.then(done, done);
+  return q;
 }
 function setSync(kind, text) { const el = document.getElementById("sync"); el.className = "sync " + kind; el.lastChild.textContent = text; }
 const MAPS = { tasks: "tasks", ideas: "ideas", flags: "flags", people: "people", dates: "dates", comments: "comments", notify: "notify", meta: "meta", requests: "requests", milestones: "milestones", colors: "colors", feedback: "feedback" };
