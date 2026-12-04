@@ -2059,27 +2059,54 @@ function openTask(id, preset) {
       '<div style="margin-top:10px">' + composer(t.id, "Comment on this task. @tag someone to email them.") + "</div></div>" : "") +
     "</aside>";
   const tf = document.getElementById("taskForm");
-  ["input", "change"].forEach(ev => tf.addEventListener(ev, () => { S.drawerDirty = true; }));
-  tf.addEventListener("submit", e => {
-    e.preventDefault();
+  const readTask = () => {
     const g = k => document.getElementById(k).value;
     let start = g("tStart"), end = g("tEnd");
     if (start && !end) end = start; if (end && !start) start = end; if (start && end && end < start) end = start;
-    const patch = { item: g("tItem").trim(), owner: g("tOwner"), status: g("tStatus"), start, end, hrs: +g("tHrs") || 0, prio: g("tPrio"), dep: g("tDep"), client: g("tClient"), group: g("tGroup").trim(), notes: g("tNotes").trim() };
-    if (document.getElementById("tMs")) patch.ms = g("tMs");
-    if (!patch.item) return;
+    const v = { item: g("tItem").trim(), owner: g("tOwner"), status: g("tStatus"), start, end, hrs: +g("tHrs") || 0, prio: g("tPrio"), dep: g("tDep"), client: g("tClient"), group: g("tGroup").trim(), notes: g("tNotes").trim() };
+    if (document.getElementById("tMs")) v.ms = g("tMs");
+    return v;
+  };
+  const RAW = ["tItem", "tOwner", "tStatus", "tStart", "tEnd", "tHrs", "tPrio", "tDep", "tClient", "tGroup", "tNotes", "tMs"];
+  const orig = readTask();
+  S.drawerOrig = orig; S.drawerRead = readTask;
+  /* a save that fails reopens the panel with what was typed */
+  if (S.drawerDraft && S.drawerDraft.id === (isNew ? "new" : t.id)) {
+    const d = S.drawerDraft.raw; S.drawerDraft = null;
+    RAW.forEach(k => { const el = document.getElementById(k); if (el && d[k] != null) el.value = d[k]; });
+    S.drawerDirty = true;
+  }
+  ["input", "change"].forEach(ev => tf.addEventListener(ev, () => { S.drawerDirty = true; S.confirmDiscard = false; }));
+  tf.addEventListener("submit", e => {
+    e.preventDefault();
+    const all = readTask();
+    if (!all.item) return;
+    /* only the fields this person changed: a teammate's edit made while the panel was open is kept */
+    let patch = all;
+    if (!isNew) {
+      patch = {};
+      Object.keys(all).forEach(k => { if (all[k] !== orig[k]) patch[k] = all[k]; });
+      if ("start" in patch || "end" in patch) { patch.start = all.start; patch.end = all.end; }
+      if (!Object.keys(patch).length) { closeDrawer(); toast("Nothing changed."); return; }
+    }
+    const raw = {}; RAW.forEach(k => { const el = document.getElementById(k); if (el) raw[k] = el.value; });
+    const keepDraft = ok => { if (ok === false) { S.drawerDraft = { id: t.id, raw }; openTask(t.id); toast("Couldn't save. Your changes are still here, try again."); } };
     if (isNew) {
       const nid = uid("t"), order = tasks().reduce((m, x) => Math.max(m, x.order || 0), 0) + 1;
-      commit([{ path: "tasks/" + nid, before: null, after: stamp(Object.assign({ project: t.project || "", parent: t.parent || "" }, patch, { order })) }], "Added " + (t.parent ? "subtask" : "task") + ": " + patch.item);
-      if (t.parent) openTask(t.parent); else closeDrawer();
+      const par = t.parent;
+      if (par) openTask(par); else closeDrawer();
+      commit([{ path: "tasks/" + nid, before: null, after: stamp(Object.assign({ project: t.project || "", parent: par || "" }, patch, { order })) }], "Added " + (par ? "subtask" : "task") + ": " + patch.item)
+        .then(ok => { if (ok === false && !par) { S.drawerDraft = { id: "new", raw }; openTask(null, Object.assign({}, t)); toast("Couldn't save. Your task is still here, try again."); } });
       return;
     }
-    const closing = patch.status === "Done" && !isDone(t);
-    if (closing) { patch.status = t.status; }
-    if (!closing) { closeDrawer(); datesWithFollowers(t.id, patch, "Edited: " + patch.item); return; }
-    const ch = [changeTask(t.id, patch)].concat(patch.end && patch.end > (t.end || "") ? chainChanges(t.id, patch) : []);
-    commit(ch, "Edited: " + patch.item, { details: ch.length > 1 ? "also pushed " + (ch.length - 1) + " tasks that wait on it" : "" }).then(ok => { if (ok && closing) closeTask(t.id); });
+    const name = all.item, closing = patch.status === "Done" && !isDone(t);
+    if (closing) delete patch.status;
     closeDrawer();
+    if (!closing) { Promise.resolve(datesWithFollowers(t.id, patch, "Edited: " + name)).then(keepDraft); return; }
+    if (!Object.keys(patch).length) { closeTask(t.id); return; }
+    const cur = Object.assign({}, task(t.id), patch);
+    const ch = [changeTask(t.id, patch)].concat(patch.end && patch.end > (t.end || "") ? chainChanges(t.id, cur) : []);
+    commit(ch, "Edited: " + name, { details: ch.length > 1 ? "also pushed " + (ch.length - 1) + " tasks that wait on it" : "" }).then(ok => { keepDraft(ok); if (ok && closing) closeTask(t.id); });
   });
   const sf = document.getElementById("subForm");
   if (sf) sf.addEventListener("submit", e => {
@@ -2099,7 +2126,14 @@ function refreshDrawer() {
   openTask(S.drawer);
   const dr2 = document.querySelector("#drawerRoot .drawer"); if (dr2 && dy) dr2.scrollTop = dy;
 }
-function closeDrawer() { const had = S.drawer; S.drawer = null; S.drawerDirty = false; S.confirmDel = null; document.getElementById("drawerRoot").innerHTML = ""; if (had) updatePresence(); }
+function closeDrawer() { const had = S.drawer; S.drawer = null; S.drawerDirty = false; S.confirmDel = null; S.confirmDiscard = false; S.drawerOrig = null; S.drawerRead = null; document.getElementById("drawerRoot").innerHTML = ""; if (had) updatePresence(); }
+/* Close, Escape or a click outside: if there are unsaved edits, the first try warns and the second discards */
+function tryCloseDrawer() {
+  let changed = false;
+  try { if (S.drawer && S.drawerDirty && S.drawerRead && S.drawerOrig) { const a = S.drawerRead(), o = S.drawerOrig; changed = Object.keys(a).some(k => a[k] !== o[k]); } } catch (e) {}
+  if (changed && !S.confirmDiscard) { S.confirmDiscard = true; toast("You have unsaved changes. Press Save changes, or close again to discard them."); return; }
+  closeDrawer();
+}
 
 /* ===================== close task + log time ===================== */
 function closeTask(id) {
@@ -2570,7 +2604,7 @@ document.addEventListener("click", e => {
   if ((x = q("[data-mclose]"))) { closeModal(); return; }
   if ((x = q("[data-iam]"))) { S.me = x.dataset.iam; meSel.value = S.me; local.me = S.me; saveLocal(); closeModal(); render(); updatePresence(); toast("Hi " + (S.me === "Florencia" ? "Flor" : S.me) + ". Your changes are labelled with your name."); return; }
   if ((x = q("[data-closeonly]"))) { const id = x.dataset.closeonly; closeModal(); const t = task(id); commit([changeTask(id, { status: "Done" })], "Closed: " + t.item); return; }
-  if ((x = q("[data-close]"))) { closeDrawer(); return; }
+  if ((x = q("[data-close]"))) { tryCloseDrawer(); return; }
   if ((x = q("[data-view]"))) { go(x.dataset.view); return; }
   if ((x = q("[data-newtask]"))) { openTask(null, { client: S.f.client !== "All" ? S.f.client : "", group: S.f.group !== "All" ? S.f.group : "" }); return; }
   if ((x = q("[data-tick]"))) { closeDrawer(); toggleTick(x.dataset.tick); return; }
@@ -2688,7 +2722,7 @@ let qTimer;
 document.addEventListener("input", e => { if (e.target.id === "fq") { clearTimeout(qTimer); const v = e.target.value; qTimer = setTimeout(() => { S.f.q = v; render(); }, 220); } });
 document.addEventListener("keydown", e => {
   if (e.key === "Escape" && S.linkFrom) { S.linkFrom = null; render(); return; }
-  if (e.key === "Escape") { if (document.getElementById("modalRoot").innerHTML) closeModal(); else closeDrawer(); }
+  if (e.key === "Escape") { if (document.getElementById("modalRoot").innerHTML) closeModal(); else if (S.drawer) tryCloseDrawer(); }
   if ((e.key === "Enter" || e.key === " ") && e.target.matches(".gdia[data-msbar]")) { e.preventDefault(); if (S.linkFrom) linkToMs(S.linkFrom, e.target.dataset.msbar); else openMs(e.target.dataset.msbar); return; }
   if ((e.key === "Enter" || e.key === " ") && e.target.matches("[data-bar],[data-card]")) { e.preventDefault(); openTask(e.target.dataset.bar || e.target.dataset.card); }
   if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && e.target.matches("[data-bar]")) { e.preventDefault(); shiftTask(e.target.dataset.bar, e.key === "ArrowRight" ? 1 : -1); }
