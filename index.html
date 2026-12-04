@@ -1755,7 +1755,7 @@ function vList() {
   const n = L.sel.size;
   const extra = '<select class="sel" id="lstatus" aria-label="Status"' + (L.due ? " disabled" : "") + '><option value="open"' + (L.status === "open" ? " selected" : "") + '>Open</option><option value="late"' + (L.status === "late" ? " selected" : "") + '>Overdue</option><option value="done"' + (L.status === "done" ? " selected" : "") + '>Done</option><option value="all"' + (L.status === "all" ? " selected" : "") + ">All</option></select>" +
     '<label class="tg">Due by <input class="sel" type="date" id="ldue" value="' + esc(L.due) + '"></label>' + (L.due ? '<button class="btn sm ghost" type="button" data-dueby="">Clear date</button>' : "");
-  return '<div class="vhead"><div><h2>' + (L.due ? "Due by " + fmt(L.due, true) : "All tasks") + "</h2><p>" + (L.due ? list.length + " open task" + (list.length === 1 ? "" : "s") + " due on or before this date. " : "") + "Edit any cell and it saves right away. Tick rows to move or reassign several at once.</p></div>" + (isLead() ? '<div class="row"><button class="btn sm" type="button" data-resched>Reschedule…</button></div>' : "") + "</div>" +
+  return '<div class="vhead"><div><h2>' + (L.due ? "Due by " + fmt(L.due, true) : "All tasks") + "</h2><p>" + (L.due ? list.length + " open task" + (list.length === 1 ? "" : "s") + " due on or before this date. " : "") + "Edit any cell and it saves right away. Tick rows to move or reassign several at once.</p></div>" + '<div class="row"><button class="btn sm" type="button" data-import>Add from spreadsheet</button>' + (isLead() ? '<button class="btn sm" type="button" data-resched>Reschedule…</button>' : "") + "</div></div>" +
     filterBar({ extra }) +
     '<div class="panel twrap tscroll"><table class="tt"><thead><tr><th><input type="checkbox" id="lall" aria-label="Select all shown"' + (n && n === list.length ? " checked" : "") + "></th>" + th("item", "Task") + th("owner", "Owner") + "<th>Status</th>" + th("prio", "Priority") + th("start", "Start") + th("end", "End") + "<th>Hours</th>" + th("client", "Client") + "<th>Waits on</th>" + th("group", "Group") + "</tr></thead><tbody>" +
     (rows || '<tr><td colspan="11" class="empty">No tasks match.</td></tr>') + "</tbody></table></div>" +
@@ -1856,6 +1856,113 @@ function parkToTask(i, person) {
   const idoc = Object.assign({}, i, { status: "Scheduled", assigned: person }); delete idoc.id;
   commit([{ path: "tasks/" + nid, before: null, after: stamp(tdoc) }, { path: "ideas/" + i.id, before: before(S.ideas, i.id), after: stamp(idoc) }],
     "Idea to task: " + i.title + " for " + person, { skipGate: true, details: fmt(start, true) + (len > 1 ? " to " + fmt(addWork(start, len - 1), true) : "") + ", " + (i.prio || "Medium") + " priority" });
+}
+
+/* ===================== import tasks from a spreadsheet ===================== */
+const IMP_COLS = ["Task", "Owner", "Priority", "Start", "End", "Hours", "Client", "Group", "Notes", "Waits on"];
+const IMP_ALIAS = { task: "Task", item: "Task", name: "Task", tarea: "Task", owner: "Owner", who: "Owner", responsable: "Owner", priority: "Priority", prio: "Priority", prioridad: "Priority",
+  start: "Start", "start date": "Start", inicio: "Start", end: "End", "end date": "End", due: "End", "due date": "End", fin: "End", hours: "Hours", hrs: "Hours", horas: "Hours",
+  client: "Client", project: "Client", cliente: "Client", proyecto: "Client", group: "Group", grupo: "Group", notes: "Notes", description: "Notes", notas: "Notes", descripcion: "Notes", "waits on": "Waits on", "depends on": "Waits on", dep: "Waits on" };
+const IMP_PEOPLE = { flor: "Florencia", florencia: "Florencia", lu: "Lucia", lucia: "Lucia", "lucía": "Lucia", luciana: "Luciana", arron: "Arron", jo: "Jo", joanna: "Jo", "to assign": "To assign", "": "" };
+/* split pasted text (tabs from Google Sheets or Excel) or a CSV file into rows of cells */
+function impSplit(text) {
+  text = String(text || "").replace(/\r\n?/g, "\n");
+  const tab = text.split("\n").some(l => l.includes("\t"));
+  if (tab) return text.split("\n").filter(l => l.trim()).map(l => l.split("\t").map(c => c.trim()));
+  const rows = []; let row = [], cell = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; } else if (ch === '"') q = false; else cell += ch; continue; }
+    if (ch === '"') q = true; else if (ch === "," || ch === ";") { row.push(cell.trim()); cell = ""; } else if (ch === "\n") { row.push(cell.trim()); if (row.some(Boolean)) rows.push(row); row = []; cell = ""; } else cell += ch;
+  }
+  row.push(cell.trim()); if (row.some(Boolean)) rows.push(row);
+  return rows;
+}
+/* 2026-12-04, 4/12/2026 or 4/12/26 (day first; a first number over 12 means it already is), or empty */
+function impDate(v) {
+  v = String(v || "").trim(); if (!v) return { ok: true, d: "" };
+  let m = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/), y, mo, d;
+  if (m) { y = +m[1]; mo = +m[2]; d = +m[3]; }
+  else if ((m = v.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/))) { d = +m[1]; mo = +m[2]; y = +m[3]; if (y < 100) y += 2000; if (mo > 12 && d <= 12) { const x = d; d = mo; mo = x; } }
+  else return { ok: false };
+  const dt = new Date(y, mo - 1, d);
+  if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return { ok: false };
+  return { ok: true, d: iso(dt) };
+}
+function impClient(v) {
+  v = String(v || "").trim().toLowerCase(); if (!v) return { ok: true, id: "" };
+  const cs = clients();
+  const c = cs.find(x => x.id.toLowerCase() === v) || cs.find(x => x.name.toLowerCase() === v) || cs.find(x => x.name.toLowerCase().startsWith(v)) || cs.find(x => x.name.toLowerCase().includes(v));
+  return c ? { ok: true, id: c.id } : { ok: false };
+}
+/* turn rows into tasks, with a list of problems per row */
+function impParse(text) {
+  const rows = impSplit(text); if (!rows.length) return { items: [], head: false };
+  const h = rows[0].map(c => IMP_ALIAS[c.toLowerCase().replace(/\s+/g, " ").trim()] || "");
+  const head = h.filter(Boolean).length >= 2 && h.includes("Task");
+  const cols = head ? h : IMP_COLS;
+  const lead = isLead(), names = new Map();
+  const items = (head ? rows.slice(1) : rows).slice(0, 200).map((r, i) => {
+    const g = k => { const j = cols.indexOf(k); return j >= 0 ? (r[j] || "").trim() : ""; };
+    const prob = [], warn = [];
+    const item = g("Task"); if (!item) prob.push("no task name");
+    const ow = g("Owner"), owner = IMP_PEOPLE[ow.toLowerCase()];
+    if (owner === undefined) prob.push('unknown person "' + ow + '"');
+    let prio = PRIOS.find(p => p.toLowerCase() === g("Priority").toLowerCase()) || (g("Priority") ? null : "Medium");
+    if (!prio) { prob.push('priority must be High, Medium or Low'); prio = "Medium"; }
+    if (prio !== "Medium" && !lead) { warn.push(prio + " priority can only be set by Arron, Lucia or Jo, so it goes in as Medium"); prio = "Medium"; }
+    const s = impDate(g("Start")), e = impDate(g("End"));
+    if (!s.ok) prob.push('start date "' + g("Start") + '" not understood'); if (!e.ok) prob.push('end date "' + g("End") + '" not understood');
+    let start = s.d || "", end = e.d || ""; if (start && !end) end = start; if (end && !start) start = end; if (start && end && end < start) { prob.push("end is before start"); }
+    let hrs = g("Hours") === "" ? 1 : +String(g("Hours")).replace(",", "."); if (!(hrs >= 0) || hrs > 200) { prob.push('hours "' + g("Hours") + '" not a number'); hrs = 1; }
+    const c = impClient(g("Client")); if (!c.ok) prob.push('unknown client or project "' + g("Client") + '" (add it with the Projects button first)');
+    const t = { item, owner: owner || "To assign", status: "Not started", prio, start, end, hrs, client: c.id || "", group: g("Group"), notes: g("Notes"), depName: g("Waits on"), _row: i + 1 + (head ? 1 : 0), prob, warn };
+    if (item) names.set(item.toLowerCase(), t);
+    return t;
+  });
+  items.forEach(t => {
+    if (!t.depName) return;
+    const inBatch = names.get(t.depName.toLowerCase());
+    const ex = tasks().find(x => !isDone(x) && (x.item || "").toLowerCase() === t.depName.toLowerCase());
+    if (inBatch && inBatch !== t) t.depRef = inBatch; else if (ex) t.dep = ex.id; else t.warn.push('"' + t.depName + '" not found, so it won\'t wait on anything');
+  });
+  return { items, head };
+}
+function openImport() {
+  S.imp = { text: "", res: null };
+  document.getElementById("modalRoot").innerHTML = '<div class="scrim" data-mclose style="z-index:21"></div><div class="modal wide" role="dialog" aria-modal="true" aria-labelledby="impT"><h2 id="impT">Add tasks from a spreadsheet</h2>' +
+    '<p class="small muted" style="margin:4px 0 10px">Copy the rows from Google Sheets or Excel and paste them below, or pick a CSV file. Keep the header row, with these columns in any order: <b>' + IMP_COLS.join(", ") + '</b>. Only Task is required. Dates like 4/12/2026 are read day first.</p>' +
+    '<div class="row" style="margin-bottom:8px"><a class="btn sm" download="hub-tasks-template.csv" href="data:text/csv;charset=utf-8,' + encodeURIComponent(IMP_COLS.join(",") + "\nWrite the welcome email,Flor,Medium," + fmtDMY(TODAY) + "," + fmtDMY(TODAY) + ",1,,,Short note,\n") + '">Download template</a>' +
+    '<label class="btn sm" style="cursor:pointer">Pick a CSV file<input type="file" id="impFile" accept=".csv,.tsv,.txt,text/csv" style="display:none"></label></div>' +
+    '<textarea id="impText" rows="6" style="width:100%;font:13px var(--mono)" placeholder="Paste rows here"></textarea>' +
+    '<div id="impPrev" style="margin-top:10px"></div>' +
+    '<div class="row" style="margin-top:10px"><button class="btn pri" type="button" data-impgo disabled>Add tasks</button><button class="btn ghost" type="button" data-mclose>Cancel</button></div></div>';
+  const ta = document.getElementById("impText"), fi = document.getElementById("impFile");
+  ta.addEventListener("input", () => impPreview(ta.value));
+  fi.addEventListener("change", () => { const f = fi.files && fi.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { ta.value = String(r.result || ""); impPreview(ta.value); }; r.readAsText(f); });
+  ta.focus();
+}
+const fmtDMY = d => { const x = pd(d); return x.getDate() + "/" + (x.getMonth() + 1) + "/" + x.getFullYear(); };
+function impPreview(text) {
+  const res = impParse(text); S.imp = { text, res };
+  const el = document.getElementById("impPrev"), go = document.querySelector("[data-impgo]"); if (!el) return;
+  const good = res.items.filter(t => !t.prob.length), bad = res.items.length - good.length;
+  if (go) { go.disabled = !good.length; go.textContent = good.length ? "Add " + good.length + " task" + (good.length === 1 ? "" : "s") : "Add tasks"; }
+  if (!res.items.length) { el.innerHTML = ""; return; }
+  el.innerHTML = '<p class="small" style="margin:0 0 6px">' + good.length + " ready" + (bad ? ', <span style="color:var(--bad)">' + bad + " with problems (they won't be added)</span>" : "") + (res.head ? "" : '. <span class="muted">No header row found, so columns are read in the template order.</span>') + "</p>" +
+    '<div class="lwrap" style="max-height:260px;overflow:auto"><table class="htable small" style="min-width:560px"><thead><tr><th>Row</th><th>Task</th><th>Owner</th><th>Priority</th><th>Dates</th><th>Hours</th><th>Client</th><th></th></tr></thead><tbody>' +
+    res.items.map(t => '<tr' + (t.prob.length ? ' style="opacity:.75"' : "") + "><td>" + t._row + "</td><td>" + esc(t.item || "—") + "</td><td>" + esc(t.owner) + "</td><td>" + esc(t.prio) + "</td><td>" + (t.start ? esc(fmt(t.start) + (t.end !== t.start ? " – " + fmt(t.end) : "")) : '<span class="muted">none</span>') + "</td><td>" + esc(t.hrs) + "</td><td>" + esc(t.client ? clientName(t.client) : "—") + "</td><td>" +
+      t.prob.map(p => '<div style="color:var(--bad)">' + esc(p) + "</div>").join("") + t.warn.map(w => '<div class="muted">' + esc(w) + "</div>").join("") + "</td></tr>").join("") +
+    "</tbody></table></div>";
+}
+function doImport() {
+  const res = S.imp && S.imp.res; if (!res) return;
+  const good = res.items.filter(t => !t.prob.length); if (!good.length) return;
+  let order = tasks().reduce((m, x) => Math.max(m, x.order || 0), 0);
+  good.forEach(t => { t._id = uid("t"); });
+  const ch = good.map(t => ({ path: "tasks/" + t._id, before: null, after: stamp({ item: t.item, owner: t.owner, status: "Not started", prio: t.prio, start: t.start, end: t.end, hrs: t.hrs, dep: t.depRef && t.depRef._id ? t.depRef._id : (t.dep || ""), notes: t.notes, group: t.group, project: "", client: t.client, parent: "", order: ++order }) }));
+  closeModal();
+  commit(ch, "Added " + ch.length + " task" + (ch.length === 1 ? "" : "s") + " from a spreadsheet", { details: [...new Set(good.map(t => t.owner))].join(", ") });
 }
 
 function vIdeas() {
@@ -2615,6 +2722,8 @@ document.addEventListener("click", e => {
   if ((x = q("[data-movepick]"))) { openMovePicker(x.dataset.movepick); return; }
   if ((x = q("[data-movego]"))) { const d = (document.getElementById("mvDate") || {}).value; if (!d) { toast("Pick a date."); return; } closeModal(); moveToDay(x.dataset.movego, isWork(d) ? d : addWork(d, 0)); return; }
   if ((x = q("[data-resched]"))) { openReschedule(); return; }
+  if ((x = q("[data-import]"))) { openImport(); return; }
+  if ((x = q("[data-impgo]"))) { doImport(); return; }
   if ((x = q("[data-rsgo]"))) { doReschedule(); return; }
   if ((x = q("[data-moveday]"))) { closeModal(); moveToDay(x.dataset.moveday, x.dataset.day); return; }
   if ((x = q("[data-nudge]"))) { nudge(x.dataset.nudge, x.dataset.waiting); return; }
