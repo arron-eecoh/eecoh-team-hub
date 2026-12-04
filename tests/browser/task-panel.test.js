@@ -13,7 +13,7 @@ const srv = http.createServer((req, res) => {
 }).listen(0, async () => {
   const url = "http://127.0.0.1:" + srv.address().port + "/";
   const b = await chromium.launch(); const pg = await b.newPage({ viewport: { width: 1300, height: 900 } });
-  const errs = []; pg.on("pageerror", e => errs.push(e.message)); pg.on("console", m => { if (m.type() === "error") errs.push(m.text()); });
+  const errs = []; pg.on("pageerror", e => errs.push(e.message)); // resource errors (fonts, sw.js) are expected offline; only real page errors count
   await pg.addInitScript(t => { window.__ME = "florencia@eecoh.ca"; window.__ROWS = [{ col: "tasks", id: "t1", data: t }, { col: "people", id: "Florencia", data: { name: "Florencia", cap: 4 } }]; }, T);
   await pg.goto(url); await pg.waitForTimeout(1500);
   const ok = (c, m) => console.log((c ? "  ok   " : "  FAIL ") + m);

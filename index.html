@@ -235,6 +235,14 @@ label.f input::-webkit-date-and-time-value { text-align: left; min-height: 1.3em
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); background: var(--ink); color: var(--bg); padding: 8px 8px 8px 14px; border-radius: 10px; z-index: 30; font-size: 13.5px; display: flex; gap: 10px; align-items: center; max-width: calc(100% - 32px); box-shadow: var(--shadow); }
 .toast button { background: none; border: 1px solid currentColor; color: inherit; border-radius: 7px; padding: 4px 9px; font-size: 12.5px; font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+/* with a window open, messages move to the top so they never cover that window's buttons (also one shown before the window opened) */
+body:has(#modalRoot:not(:empty)) .toast { bottom: auto; top: calc(12px + env(safe-area-inset-top, 0px)); }
+/* phones and tablets: 16px fields so iPhone doesn't zoom in on every tap, and buttons big enough for a finger */
+@media (pointer: coarse) {
+  input:not([type=checkbox]):not([type=radio]), select, textarea { font-size: 16px !important; }
+  .btn { min-height: 40px; }
+  .btn.sm { min-height: 36px; padding: 6px 11px; font-size: 13px; }
+}
 </style>
 <style>
 .o-Jo { background: var(--p-jo-s); color: var(--p-jo); } .b-Jo { background: var(--p-jo); }
