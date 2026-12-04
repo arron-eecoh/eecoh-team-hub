@@ -24,14 +24,17 @@ const srv = http.createServer((req, res) => {
       "Print waivers\tLu\tLow\t2026-12-10\t\t1,5\tSWEAT\t\tSend invites",
       "\tJo\tMedium\t\t\t\t\t\t",
       "Order towels\tNicole\tMedium\t31/02/2026\t\t1\tUnknown co\t\t",
-      "Wrap-up post\tJoanna\t\t\t\t\t\t\t"].join("\n");
+      "Wrap-up post\tJoanna\t\t\t\t\t\t\t",
+      "Design flyer\tLufi\t\t\t\t\t\t\t",
+      "Approve budget\tARRON\t\t\t\t\t\t\t"].join("\n");
     await pg.fill("#impText", paste); await pg.dispatchEvent("#impText", "input"); await pg.waitForTimeout(150);
     const btn = await pg.textContent("[data-impgo]");
     const lead = who.startsWith("lucia");
-    ok(/Add 3 tasks/.test(btn), who + ": 3 good rows, 2 with problems (button says: " + btn + ")");
+    ok(/Add 5 tasks/.test(btn), who + ": 5 good rows, 2 with problems (button says: " + btn + ")");
     await pg.click("[data-impgo]"); await pg.waitForTimeout(400);
     const made = await pg.evaluate(() => window.__ROWS.filter(r => r.col === "tasks" && r.id !== "t0").map(r => Object.assign({ id: r.id }, r.data)));
-    ok(made.length === 3, who + ": 3 tasks created");
+    ok(made.length === 5, who + ": 5 tasks created");
+    ok(made.some(t => t.item === "Design flyer" && t.owner === "Luciana") && made.some(t => t.item === "Approve budget" && t.owner === "Arron"), who + ": Lufi is Luciana, ARRON is Arron");
     const inv = made.find(t => t.item === "Send invites"), pw = made.find(t => t.item === "Print waivers"), wr = made.find(t => t.item === "Wrap-up post");
     ok(inv && inv.owner === "Florencia" && inv.start === "2026-12-08" && inv.end === "2026-12-09" && inv.client === "SWEAT" && inv.hrs === 2 && inv.dep === "t0", who + ": names, day-first dates, client by name, hours and waits-on an existing task");
     ok(pw && pw.owner === "Lucia" && pw.hrs === 1.5 && pw.start === "2026-12-10" && pw.end === "2026-12-10" && pw.dep === (inv && inv.id), who + ": 1,5 hours, single date and waits-on a task from the same paste");
