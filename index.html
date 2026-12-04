@@ -498,8 +498,8 @@ const SHEETS = "Google Sheets", GMAIL = "Gmail";
 const PEOPLE_ORDER = ["Florencia", "Lucia", "Luciana", "Arron", "Jo"];
 const OWNERS = ["Florencia", "Lucia", "Luciana", "Arron", "Jo", "To assign"];
 const TEAM = ["Florencia", "Lucia", "Luciana"];
-const LEADS = ["Arron", "Lucia"];
-/* when true, Arron and Lucia change task dates without approval (needs Lucia's OK before switching on) */
+const LEADS = ["Arron", "Lucia", "Jo"]; /* Jo added as an approver equal to Arron and Lucia (Arron OK Dec 1) */
+/* when true, leads (Arron, Lucia, Jo) change task dates without approval */
 const LEADS_SKIP_DATE_APPROVAL = true;
 const STATUSES = ["Not started", "Working on it", "Waiting on Arron", "Done"];
 const PRIOS = ["High", "Medium", "Low"];
@@ -563,7 +563,7 @@ const DEFAULT_HOLD = ["IGPCo."];
 const holdIds = () => (S.meta.projects && Array.isArray(S.meta.projects.hold)) ? S.meta.projects.hold : DEFAULT_HOLD;
 const isHeld = cid => !!cid && holdIds().includes(cid);
 const onHold = t => !!t && !isDone(t) && isHeld(t.client);
-const canHold = () => S.me === "Arron" || S.me === "Lucia";
+const canHold = () => LEADS.includes(S.me);
 function setHold(cid, hold) {
   if (!cid || !canHold()) return;
   const cur = holdIds().filter(x => x !== cid), next = hold ? cur.concat(cid) : cur;
@@ -694,7 +694,7 @@ async function commit(changes, label, o) {
     const g = classify(changes);
     if (g.patches.length && g.lvl > 0) {
       const prioBlocked = g.patches.some(pt => pt.fields && "prio" in pt.fields) && !canSetPrio();
-      if (prioBlocked) { toast("Only Arron and Lucia can change priorities."); render(); return false; }
+      if (prioBlocked) { toast("Only Arron, Lucia and Jo can change priorities."); render(); return false; }
       if (g.direct.length) await commit(g.direct, label, Object.assign({}, o, { skipGate: true, noUndo: true, toast: false }));
       return createRequest(label, g.patches, g.lines, g.lvl);
     }
@@ -875,7 +875,7 @@ function openMovePicker(id) {
   const nd = nextOpenDay(t.owner, t.hrs, addWork(TODAY, 1)), mon = (() => { let d = addWork(TODAY, 1); while (pd(d).getDay() !== 1) d = addWork(d, 1); return d; })();
   const len = t.start ? span(t) : 1, gated = !(LEADS_SKIP_DATE_APPROVAL && isLead()) && (t.prio === "High" || t.prio === "Medium");
   document.getElementById("modalRoot").innerHTML = '<div class="scrim" data-mclose style="z-index:21"></div><div class="modal" role="dialog" aria-modal="true" aria-labelledby="mvT"><h2 id="mvT">Move "' + esc(t.item) + '"</h2>' +
-    '<p class="muted small">Now ' + rangeTxt(t) + ". It keeps its length (" + len + " workday" + (len === 1 ? "" : "s") + ")." + (gated ? " " + esc(t.prio) + " priority: " + "Lucia approves" + " before it changes." : "") + "</p>" +
+    '<p class="muted small">Now ' + rangeTxt(t) + ". It keeps its length (" + len + " workday" + (len === 1 ? "" : "s") + ")." + (gated ? " " + esc(t.prio) + " priority: one approval from Arron, Lucia or Jo before it changes." : "") + "</p>" +
     '<div class="row" style="margin:10px 0"><button class="btn sm" type="button" data-moveday="' + id + '" data-day="' + addWork(TODAY, 1) + '">Tomorrow</button><button class="btn sm" type="button" data-moveday="' + id + '" data-day="' + nd + '">' + esc(t.owner) + "'s next free day (" + fmt(nd, true) + ')</button><button class="btn sm" type="button" data-moveday="' + id + '" data-day="' + mon + '">Next Monday</button></div>' +
     '<label class="small muted" for="mvDate">Or pick a start date</label><div class="row"><input type="date" id="mvDate" value="' + (t.start || TODAY) + '"><button class="btn pri" type="button" data-movego="' + id + '">Move</button><button class="btn ghost" type="button" data-mclose>Cancel</button></div></div>';
 }
@@ -978,13 +978,13 @@ window.addEventListener("resize", () => { clearTimeout(drawLinks.t); drawLinks.t
 
 /* ===================== approvals: big changes need a review ===================== */
 /* Rules (from Arron):
-   - Moving dates, reassigning or deleting a task: High and Medium priority go to Lucia (Arron when Lucia asks), Low goes straight through (logged).
-   - Only Arron and Lucia can set or change priority. Raising a task to High goes to a team vote; every other priority change goes to Lucia.
-   - Turning an idea into scheduled work goes to a team vote, unless Lucia or Arron approved it to the parking lot first (then they schedule it directly).
-   - Anything that would go to Lucia but was asked for by Lucia goes to Arron instead. Arron's own changes go through the same process.
+   - Leads are Arron, Lucia and Jo. Moving dates, reassigning or deleting a High or Medium task needs one approval from a lead other than the person asking; Low goes straight through (logged). Leads change dates directly.
+   - Only leads can set or change priority; any priority change, raising to High included, needs one approval from another lead.
+   - Turning an idea into scheduled work goes to a team vote, unless a lead approved it to the parking lot first (then a lead schedules it directly).
+   - Moving a main milestone's deadline stays a team vote. Arron's own changes go through the same process.
    - Team votes pass with more than half of the reviewers approving. Any "ask for changes" sends it back. After 2 workdays Arron has the final say. */
 const GATED = ["start", "end", "owner", "prio"];
-const canSetPrio = () => S.me === "Arron" || S.me === "Lucia";
+const canSetPrio = () => LEADS.includes(S.me);
 const LEVEL_NAME = { 2: "team", 1: "lucia" };
 function rangeTxt(o) { return o.start ? (o.start === o.end || !o.end ? fmt(o.start) : fmt(o.start) + " to " + fmt(o.end)) : "no dates"; }
 function classify(changes) {
@@ -1004,14 +1004,14 @@ function classify(changes) {
       direct.push(c); return;
     }
     if (!c.path.startsWith("tasks/") || !b) { direct.push(c); return; }
-    const base = b.prio === "Low" ? 0 : 1; /* High and Medium: one approval from Lucia (Arron when Lucia asks); team vote dropped for High, Arron OK Dec 1 */
+    const base = b.prio === "Low" ? 0 : 1; /* High and Medium: one approval from another lead (Arron, Lucia, Jo); team vote dropped for High, Arron OK Dec 1 */
     if (a === null) {
       if (base > 0) { lvl = Math.max(lvl, base); patches.push({ path: c.path, del: true, prev: b, item: b.item }); lines.push("Delete \"" + b.item + "\""); }
       else direct.push(c);
       return;
     }
     let need = 0; const f = {}, prev = {}, l = [];
-    if (a.prio !== b.prio) { need = Math.max(need, a.prio === "High" ? 2 : 1); f.prio = a.prio; prev.prio = b.prio; l.push("priority " + b.prio + " → " + a.prio); }
+    if (a.prio !== b.prio) { need = Math.max(need, 1); f.prio = a.prio; prev.prio = b.prio; l.push("priority " + b.prio + " → " + a.prio); }
     if ((a.start || "") !== (b.start || "") || (a.end || "") !== (b.end || "")) { if (base > 0 && !(LEADS_SKIP_DATE_APPROVAL && isLead())) { need = Math.max(need, base); f.start = a.start; f.end = a.end; prev.start = b.start; prev.end = b.end; l.push(rangeTxt(b) + " → " + rangeTxt(a)); } }
     if (a.owner !== b.owner) { if (base > 0) { need = Math.max(need, base); f.owner = a.owner; prev.owner = b.owner; l.push("owner " + b.owner + " → " + a.owner); } }
     if (!need) { direct.push(c); return; }
@@ -1026,13 +1026,13 @@ function classify(changes) {
 }
 function reviewersFor(lvl, from) {
   if (lvl === 2) return PEOPLE_ORDER.filter(p => p !== from);
-  if (from === "Lucia") return ["Arron"];
-  return ["Lucia"];
+  return LEADS.filter(p => p !== from);
 }
+const orTxt = l => l.length < 2 ? (l[0] || "") : l.slice(0, -1).join(", ") + " or " + l[l.length - 1];
 async function createRequest(title, patches, lines, lvl, extraNote) {
   const id = uid("r"), reviewers = reviewersFor(lvl, S.me);
   const doc = { title, from: S.me, at: new Date().toISOString(), level: LEVEL_NAME[lvl], reviewers, patches, lines, note: extraNote || "", votes: {}, status: "pending", closesAt: addWork(REAL_TODAY, 2) };
-  const who = lvl === 2 ? "the team" : reviewers[0];
+  const who = lvl === 2 ? "the team" : orTxt(reviewers);
   const ok = await commit([{ path: "requests/" + id, before: null, after: doc }], "Sent to " + who + " for approval: " + title, { skipGate: true, noUndo: true, toast: false,
     notify: reviewers.map(r => ({ to: r, type: "approval", taskId: (patches[0] && patches[0].path.startsWith("tasks/")) ? patches[0].path.split("/")[1] : "", text: S.me + " is asking for your " + (lvl === 2 ? "vote" : "approval") + ": " + lines.join("; ") })) });
   if (ok) toast("Sent to " + who + " for approval. It changes once approved.", false, '<button type="button" data-withdraw="' + id + '">Withdraw</button>');
@@ -1046,7 +1046,7 @@ function tally(r) {
   const approvals = revs.filter(p => v[p] && v[p].vote === "approve").length;
   if (v.Arron && v.Arron.final) return v.Arron.vote === "approve" ? "approved" : "declined";
   if (revs.some(p => v[p] && v[p].vote === "revise")) return "revise";
-  if (r.level !== "team") { const p = revs[0]; return v[p] ? (v[p].vote === "approve" ? "approved" : v[p].vote === "decline" ? "declined" : "revise") : "pending"; }
+  if (r.level !== "team") { if (approvals) return "approved"; return revs.some(p => v[p] && v[p].vote === "decline") ? "declined" : "pending"; }
   if (revs.some(p => v[p] && v[p].vote === "decline")) return approvals > revs.length / 2 ? "approved" : "pending";
   return approvals > revs.length / 2 ? "approved" : "pending";
 }
@@ -1081,10 +1081,10 @@ async function withdrawReq(id) {
 }
 function reqHTML(r, mode) {
   const v = r.votes || {}, revs = r.reviewers || [], st = r.status;
-  const levelTxt = r.level === "team" ? "Team vote" : (revs[0] || "Lucia") + " approves";
+  const levelTxt = r.level === "team" ? "Team vote" : (revs.length > 1 ? "One approval" : (revs[0] || "Lucia") + " approves");
   const approvals = revs.filter(p => v[p] && v[p].vote === "approve").length;
   const overdue = st === "pending" && r.closesAt && r.closesAt < REAL_TODAY;
-  const stPill = st === "pending" ? '<span class="pill st-today">' + (r.level === "team" ? approvals + " of " + revs.length + " approved" : "Waiting on " + esc(revs[0])) + "</span>" : st === "approved" ? '<span class="pill st-done">Approved</span>' : st === "revise" ? '<span class="pill st-wait">Changes asked</span>' : '<span class="pill">' + esc(st[0].toUpperCase() + st.slice(1)) + "</span>";
+  const stPill = st === "pending" ? '<span class="pill st-today">' + (r.level === "team" ? approvals + " of " + revs.length + " approved" : "Waiting on " + esc(orTxt(revs))) + "</span>" : st === "approved" ? '<span class="pill st-done">Approved</span>' : st === "revise" ? '<span class="pill st-wait">Changes asked</span>' : '<span class="pill">' + esc(st[0].toUpperCase() + st.slice(1)) + "</span>";
   const canVote = st === "pending" && revs.includes(S.me) && !v[S.me];
   const ownerFinal = st === "pending" && S.me === "Arron" && r.level === "team" && !(v.Arron && v.Arron.final);
   return '<div class="flag"><div class="hd"><span class="ftype ' + (r.level === "team" ? "ft-blocker" : "ft-question") + '">' + esc(levelTxt) + '</span><div style="min-width:0"><b>' + esc(r.title) + "</b> " + stPill + (overdue ? ' <span class="pill st-late">Past ' + fmt(r.closesAt) + ", Arron decides</span>" : "") +
@@ -1103,15 +1103,15 @@ function reqHTML(r, mode) {
 function vApprovals() {
   const all = Object.values(S.requests || {}).sort((a, b) => (b.at || "").localeCompare(a.at || ""));
   const mine = awaitingMe(), others = all.filter(r => r.status === "pending" && !mine.includes(r)), done = all.filter(r => r.status !== "pending").slice(0, 20);
-  return '<div class="vhead"><div><h2>Approvals</h2><p>Big changes wait here for a review before they happen. High and Medium priority work goes to Lucia (or Arron), Low goes straight through. Only Arron and Lucia set priorities.</p></div></div>' +
+  return '<div class="vhead"><div><h2>Approvals</h2><p>Big changes wait here for a review before they happen. High and Medium priority work needs one approval from Arron, Lucia or Jo, Low goes straight through. Only Arron and Lucia set priorities.</p></div></div>' +
     '<div class="grid2"><div><div class="sec" style="margin-top:0">Waiting for you</div><div class="panel">' + (mine.length ? mine.map(r => reqHTML(r)).join("") : '<div class="empty">Nothing waiting for your review.</div>') + "</div>" +
     '<div class="sec">Other open requests</div><div class="panel">' + (others.length ? others.map(r => reqHTML(r)).join("") : '<div class="empty">No other open requests.</div>') + "</div></div>" +
     '<div><div class="sec" style="margin-top:0">Recently decided</div><div class="panel">' + (done.length ? done.map(r => reqHTML(r)).join("") : '<div class="empty">Nothing decided yet.</div>') + "</div>" +
     '<div class="panel pad" style="margin-top:12px"><h3 style="font-size:15px;margin-bottom:6px">How it works</h3><ul class="small" style="margin:0;padding-left:18px;line-height:1.6">' +
-      "<li>Moving, reassigning or deleting a <b>High</b> or <b>Medium</b> task: Lucia approves (Arron, when Lucia asks). <b>Low</b>: goes straight through.</li>" +
-      "<li>Raising a task to <b>High</b>: team vote. Any other priority change: Lucia approves.</li>" +
-      "<li>Scheduling an idea as real work: team vote. Or Lucia or Arron approve it to the parking lot, with a priority and month, and turn it into a task later with no vote.</li>" +
-      "<li>When Lucia asks for something that would go to her, Arron approves it.</li>" +
+      "<li>Moving, reassigning or deleting a <b>High</b> or <b>Medium</b> task: one approval from Arron, Lucia or Jo (not the person asking). <b>Low</b>: goes straight through.</li>" +
+      "<li>Any priority change, raising to <b>High</b> included: one approval from Arron, Lucia or Jo.</li>" +
+      "<li>Scheduling an idea as real work: team vote. Or Arron, Lucia or Jo approve it to the parking lot, with a priority and month, and turn it into a task later with no vote.</li>" +
+      "<li>Nobody approves their own request: it goes to the other leads, and the first answer decides.</li>" +
       "<li>A team vote passes once more than half approve. Anyone can ask for changes, which sends it back with their note. After 2 workdays Arron has the final say.</li>" +
       "<li>Until it's decided, the change shows as a dashed outline on the schedule.</li></ul></div></div></div>";
 }
@@ -1176,11 +1176,11 @@ function openColors() {
     '<div class="sec">Priority</div><div class="panel pad small"><span class="prchip pr-High">High</span> <span class="prchip pr-Medium">Medium</span> <span class="prchip pr-Low">Low</span> <span class="muted">Fixed, so they mean the same thing to everyone.</span></div>' +
     '<div class="row" style="margin-top:12px"><button class="btn" type="button" data-mclose>Done</button></div></div>';
 }
-/* ===================== projects: anyone adds, Arron and Lucia rename ===================== */
+/* ===================== projects: anyone adds, leads rename ===================== */
 function openProjects(msg) {
   const canEdit = isLead();
   document.getElementById("modalRoot").innerHTML = '<div class="scrim" data-mclose style="z-index:21"></div><div class="modal" role="dialog" aria-modal="true" aria-labelledby="prT"><h2 id="prT">Projects</h2>' +
-    '<p class="small muted" style="margin-top:0">These show up everywhere you pick a client or project: tasks, milestones, hours and filters. Anyone can add one.' + (canEdit ? " You can also rename them." : " Arron and Lucia can rename them.") + "</p>" +
+    '<p class="small muted" style="margin-top:0">These show up everywhere you pick a client or project: tasks, milestones, hours and filters. Anyone can add one.' + (canEdit ? " You can also rename them." : " Arron, Lucia and Jo can rename them.") + "</p>" +
     '<div class="panel" style="max-height:280px;overflow:auto">' + clients().map(c => '<div class="swperson">' + clientPill(c.id) + " " +
       (canEdit ? '<input type="text" data-pjname="' + esc(c.id) + '" value="' + esc(c.name) + '" aria-label="Name of ' + esc(c.id) + '" style="flex:1;min-width:0">' : '<span class="small muted">' + esc(c.name) + "</span>") +
       (isHeld(c.id) ? ' <span class="pill st-hold">On hold</span>' : "") + "</div>").join("") + "</div>" +
@@ -1310,7 +1310,7 @@ function openMs(id, preset) {
     '<label class="f" for="mParent">Level<select id="mParent"><option value="">Main milestone</option>' + mains().filter(x => x.id !== m.id).map(x => '<option value="' + x.id + '"' + (x.id === m.parent ? " selected" : "") + ">Sub-milestone of ◆ " + esc(x.title) + "</option>").join("") + "</select></label></div>" +
     '<div class="f2"><label class="f" for="mOwner">Accountable<select id="mOwner">' + opts(PEOPLE_ORDER, m.owner || "Lucia") + '</select></label><label class="f" for="mClient">Client<select id="mClient">' + clientOpts(m.client || "") + "</select></label></div>" +
     '<label class="f" for="mNote">Notes<textarea id="mNote">' + esc(m.note || "") + "</textarea></label>" +
-    (!isNew ? '<p class="small muted" style="margin:0">' + (isMain ? "Moving a main milestone's deadline goes to a team vote." : "Moving a sub-milestone's deadline goes to Lucia (or to Arron when Lucia moves it).") + "</p>" : "") +
+    (!isNew ? '<p class="small muted" style="margin:0">' + (isMain ? "Moving a main milestone's deadline goes to a team vote." : "Moving a sub-milestone's deadline needs one approval from Arron, Lucia or Jo.") + "</p>" : "") +
     '<div class="row"><button class="btn pri" type="submit">' + (isNew ? "Add" : "Save") + "</button>" +
     (!isNew ? '<button class="btn" type="button" data-msdone="' + m.id + '">' + (m.status === "done" ? "Reopen" : "Mark done") + '</button><button class="btn danger" type="button" data-msdel="' + m.id + '">' + (S.confirmMsDel === m.id ? "Click again to delete" : "Delete") + "</button>" : "") +
     '<button class="btn ghost" type="button" data-mclose>Close</button></div></form>' +
@@ -1688,7 +1688,7 @@ function openDay(ds) {
 /* --- team load --- */
 function vLoad() {
   const days = workdays(TODAY, addWork(TODAY, 9)), m = loadMap(days);
-  const lead = isLead(); /* Arron and Lucia edit hours per day and notification emails */
+  const lead = isLead(); /* leads edit hours per day and notification emails */
   const head = "<tr><th></th>" + days.map(d => "<th" + (d === TODAY ? ' style="color:var(--accent)"' : "") + ">" + WD[pd(d).getDay()] + " " + pd(d).getDate() + "</th>").join("") + "<th>Next 5 days</th></tr>";
   const rows = PEOPLE_ORDER.map(p => {
     const c = cap(p);
@@ -1713,7 +1713,7 @@ function vLoad() {
         : '<p class="muted small" style="margin:4px 0 0">No ideas waiting yet. Add some on the Ideas tab, or tell Claude in chat.</p>') + "</div>";
   }).join("");
   const team = '<div class="sec">Team details</div><div class="panel pad"><div class="fgrid">' + PEOPLE_ORDER.map(p => '<div class="f3" style="align-items:end"><b style="align-self:center">' + p + '</b><label class="f">Email for notifications<input type="email" data-pemail="' + p + '" value="' + esc(emailOf(p)) + '"' + (lead ? "" : " disabled") + '></label><label class="f">Hours per day<input type="number" step="0.1" min="0" max="12" data-cap="' + p + '" value="' + (cap(p) == null ? "" : cap(p)) + '"' + (lead && p !== "Arron" && p !== "Jo" ? "" : " disabled") + "></label></div>").join("") + "</div>" +
-    (lead ? "" : '<p class="small muted" style="margin:8px 0 0">Only Arron and Lucia can change these.</p>') + "</div>";
+    (lead ? "" : '<p class="small muted" style="margin:8px 0 0">Only Arron, Lucia and Jo can change these.</p>') + "</div>";
   return '<div class="vhead"><div><h2>Team load</h2><p>Planned hours per day against each person\'s usual daily hours. Overdue work is counted on today. Tap a cell to see and move that day\'s tasks.</p></div>' +
     '<div class="row"><button class="btn sm" type="button" data-colors>Colours</button></div>' +
     '<div class="legend"><span><i class="c1"></i>Fits</span><span><i class="c2"></i>Full</span><span><i class="c3"></i>Over</span></div></div>' +
@@ -1745,7 +1745,7 @@ function vList() {
     '<td style="min-width:240px">' + (t.parent && task(t.parent) ? '<span class="small muted">' + esc(task(t.parent).item) + " › </span>" : "") + '<button class="tlink" type="button" data-task="' + t.id + '">' + esc(t.item) + "</button>" + (statusPills(t) ? '<div class="row" style="margin-top:3px">' + statusPills(t) + "</div>" : "") + "</td>" +
     '<td><select data-lf="owner" data-id="' + t.id + '" aria-label="Owner">' + opts(OWNERS, t.owner) + "</select></td>" +
     '<td><select data-lf="status" data-id="' + t.id + '" aria-label="Status">' + opts(STATUSES, t.status) + "</select></td>" +
-    '<td><select data-lf="prio" data-id="' + t.id + '" aria-label="Priority"' + (canSetPrio() ? "" : ' disabled title="Set by Arron or Lucia"') + ">" + opts(PRIOS, t.prio) + "</select></td>" +
+    '<td><select data-lf="prio" data-id="' + t.id + '" aria-label="Priority"' + (canSetPrio() ? "" : ' disabled title="Set by Arron, Lucia or Jo"') + ">" + opts(PRIOS, t.prio) + "</select></td>" +
     '<td><input type="date" data-lf="start" data-id="' + t.id + '" value="' + esc(t.start || "") + '" aria-label="Start"></td>' +
     '<td><input type="date" data-lf="end" data-id="' + t.id + '" value="' + esc(t.end || "") + '" aria-label="End"></td>' +
     '<td><input type="number" step="0.25" min="0" data-lf="hrs" data-id="' + t.id + '" value="' + esc(t.hrs) + '" aria-label="Hours"></td>' +
@@ -2044,7 +2044,7 @@ function openTask(id, preset) {
       '<div class="f3"><label class="f" for="tStart">Start<input id="tStart" type="date" value="' + esc(t.start || "") + '"></label><label class="f" for="tEnd">Due<input id="tEnd" type="date" value="' + esc(t.end || "") + '"></label><label class="f" for="tHrs">Planned hours<input id="tHrs" type="number" step="0.25" min="0" value="' + esc(t.hrs) + '"></label></div>' +
       (mss().length ? '<label class="f" for="tMs">Milestone it delivers<select id="tMs">' + msOptions(msOf(t.ms) ? t.ms : "", true) + "</select></label>" : "") +
       '<div class="f2"><label class="f" for="tClient">Client<select id="tClient">' + clientOpts(t.client || "") + '</select></label><label class="f" for="tGroup">Group<input id="tGroup" list="grpList" value="' + esc(t.group || "") + '" placeholder="e.g. 2. Shopify"></label></div>' +
-      '<div class="f2"><label class="f" for="tPrio">Priority' + (canSetPrio() ? "" : " (set by Arron or Lucia)") + '<select id="tPrio"' + (canSetPrio() ? "" : " disabled") + ">" + opts(PRIOS, t.prio) + '</select></label><label class="f" for="tDep">Comes after (waits on)<select id="tDep"><option value="">Nothing</option>' + sortT(tasks().filter(x => x.id !== t.id && (!isDone(x) || x.id === t.dep))).map(x => '<option value="' + x.id + '"' + (x.id === t.dep ? " selected" : "") + ">" + esc(x.item) + "</option>").join("") + "</select></label></div>" +
+      '<div class="f2"><label class="f" for="tPrio">Priority' + (canSetPrio() ? "" : " (set by Arron, Lucia or Jo)") + '<select id="tPrio"' + (canSetPrio() ? "" : " disabled") + ">" + opts(PRIOS, t.prio) + '</select></label><label class="f" for="tDep">Comes after (waits on)<select id="tDep"><option value="">Nothing</option>' + sortT(tasks().filter(x => x.id !== t.id && (!isDone(x) || x.id === t.dep))).map(x => '<option value="' + x.id + '"' + (x.id === t.dep ? " selected" : "") + ">" + esc(x.item) + "</option>").join("") + "</select></label></div>" +
       '<datalist id="grpList">' + groups.map(g => '<option value="' + esc(g) + '">').join("") + "</datalist>" +
       '<label class="f" for="tNotes">Notes<textarea id="tNotes">' + esc(t.notes || "") + "</textarea></label>" +
       (b ? '<p class="small" style="margin:0">Waits on <button class="btn ghost sm" type="button" data-task="' + b.id + '">' + esc(b.item) + "</button> " + ownerPill(b.owner) + ' <span class="pill st-late">Open, due ' + fmt(b.end) + "</span></p>" : "") +
@@ -2322,7 +2322,7 @@ function vDash() {
 }
 
 /* ===================== hub feedback: what works and what doesn't, from wherever you are ===================== */
-/* Anyone can send a note from any screen; the hub records where they were. Arron and Lucia review them and update the hub in batches. */
+/* Anyone can send a note from any screen; the hub records where they were. Arron, Lucia and Jo review them and update the hub in batches. */
 const FB_KINDS = { dislike: "This gets in my way", idea: "Idea to add", like: "I like this", bug: "Something is broken" };
 const FB_KIND_CLS = { like: "st-done", dislike: "st-wait", idea: "st-prog", bug: "st-late" };
 const FB_STATUS = { "new": "New", planned: "Next batch", done: "Done", declined: "Not now" };
@@ -2342,7 +2342,7 @@ const fbWhere = c => (c.where || VIEW_NAME(c.view) || "the hub") + (c.panel ? " 
 function openFeedback() {
   const c = fbContext(); S.fbCtx = c;
   document.getElementById("fbRoot").innerHTML = '<div class="scrim" data-fbclose></div><div class="modal" role="dialog" aria-modal="true" aria-labelledby="fbT"><h2 id="fbT">Feedback on the hub</h2>' +
-    '<p class="small muted" style="margin:4px 0 12px">Tell us what works and what gets in your way. Arron and Lucia go through these together and update the hub in batches. English or Spanish, whichever is easier.</p>' +
+    '<p class="small muted" style="margin:4px 0 12px">Tell us what works and what gets in your way. Arron, Lucia and Jo go through these and update the hub in batches. English or Spanish, whichever is easier.</p>' +
     '<form class="fgrid" id="fbForm"><div class="fbctx">About: <b>' + esc(fbWhere(c)) + "</b></div>" +
     '<fieldset class="fbkinds"><legend>What kind of note is it?</legend>' + Object.keys(FB_KINDS).map((k, i) => '<label><input type="radio" name="fbKind" value="' + k + '"' + (i === 0 ? " checked" : "") + ">" + FB_KINDS[k] + "</label>").join("") + "</fieldset>" +
     '<label class="f" for="fbText">Your note<textarea id="fbText" required maxlength="1500" style="min-height:96px" placeholder="What should change, or what do you like? One thing per note works best."></textarea></label>' +
@@ -2402,7 +2402,7 @@ function vFeedback() {
   const seg = [["new", "New"], ["planned", "Next batch"], ["closed", "Closed"], ["all", "All"]].map(([k, l]) => '<button type="button" data-fbf="' + k + '" aria-pressed="' + (F === k) + '">' + l + (k === "new" || k === "planned" ? " " + n(k) : "") + "</button>").join("");
   return '<div class="vhead"><div><h2>Hub feedback</h2><p>The Feedback button sits at the bottom right of every screen. Use it the moment something feels slow, confusing or great, and the hub notes where you were. Tap "me too" on a note you agree with instead of writing it again.</p></div>' +
     '<div class="row"><div class="seg" role="group" aria-label="Show">' + seg + '</div><div class="seg" role="group" aria-label="Sort"><button type="button" data-fbsort="date" aria-pressed="' + (S.fbSort !== "votes") + '">Newest</button><button type="button" data-fbsort="votes" aria-pressed="' + (S.fbSort === "votes") + '">Most votes</button></div><button class="btn pri" type="button" data-fbopen>+ Give feedback</button></div></div>' +
-    '<div class="grid2"><div>' + body + '</div><div><div class="panel pad"><h3 style="font-size:16px">How this works</h3><p class="small muted" style="margin:6px 0 0">1. Anyone sends a note from wherever they are working.<br>2. Arron and Lucia review the new notes together and move the ones to build into the next batch.<br>3. The batch gets built in one go, and you get a message when your note is live.</p></div>' +
+    '<div class="grid2"><div>' + body + '</div><div><div class="panel pad"><h3 style="font-size:16px">How this works</h3><p class="small muted" style="margin:6px 0 0">1. Anyone sends a note from wherever they are working.<br>2. Arron, Lucia and Jo review the new notes and move the ones to build into the next batch.<br>3. The batch gets built in one go, and you get a message when your note is live.</p></div>' +
     (canCopyFb() ? '<div class="panel pad" style="margin-top:12px"><h3 style="font-size:16px">Next batch</h3><p class="small muted" style="margin:6px 0 10px">' + (pend ? n("planned") + " in the next batch and " + n("new") + " new. Copy for Claude copies all " + pend + " pending notes as text to paste into Claude." + (isLead() ? " Mark the batch done once the update is live." : "") : "No pending feedback right now.") + "</p>" +
       '<div class="row"><button class="btn pri" type="button" data-fbcopy' + (pend ? "" : " disabled") + '>Copy batch for Claude</button>' + (isLead() ? '<button class="btn" type="button" data-fbbatchdone' + (n("planned") ? "" : " disabled") + ">" + (S.confirmFbBatch ? "Click again to confirm" : "Mark batch done") + "</button>" : "") + "</div></div>" : "") + "</div></div>";
 }
