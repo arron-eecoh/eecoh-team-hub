@@ -507,8 +507,9 @@ const PEOPLE_ORDER = ["Florencia", "Lucia", "Luciana", "Arron", "Jo"];
 const OWNERS = ["Florencia", "Lucia", "Luciana", "Arron", "Jo", "To assign"];
 const TEAM = ["Florencia", "Lucia", "Luciana"];
 const LEADS = ["Arron", "Lucia", "Jo"]; /* Jo added as an approver equal to Arron and Lucia (Arron OK Dec 1) */
-/* when true, leads (Arron, Lucia, Jo) change task dates without approval */
-const LEADS_SKIP_DATE_APPROVAL = true;
+/* when true, leads (Arron, Lucia, Jo) change a task's dates, owner and priority, and delete tasks of any priority, directly with no approval (Arron OK Dec 7).
+   Set to false to send those changes for approval again. Milestone deadlines and deletes, and ideas, keep their own rules either way. */
+const LEADS_ACT_DIRECTLY = true;
 const STATUSES = ["Not started", "Working on it", "Waiting on Arron", "Done"];
 const PRIOS = ["High", "Medium", "Low"];
 const WORK_TYPES = ["Build", "Meeting", "Prep and follow-up", "Admin"];
@@ -742,7 +743,15 @@ async function commit(changes, label, o) {
     for (const c of changes) await put(c.path, c.after);
     if (!o.noLog) {
       const first = changes[0], item = (first.after || first.before || {});
-      await S.db.collection("log").add({ at: new Date().toISOString(), by: S.me, action: label, itemId: first.path.split("/")[1], item: item.item || item.title || item.msg || "", details: o.details || (changes.length > 1 ? changes.length + " items" : "") });
+      const entry = { at: new Date().toISOString(), by: S.me, action: label, itemId: first.path.split("/")[1], item: item.item || item.title || item.msg || "", details: o.details || (changes.length > 1 ? changes.length + " items" : "") };
+      /* deleted tasks: keep a full copy in the History entry so a lead can restore them, plus the tasks that waited on them (their link was cleared) */
+      const gone = changes.filter(c => c.path.startsWith("tasks/") && c.before && c.after === null);
+      if (gone.length) {
+        const ids = gone.map(c => c.path.split("/")[1]);
+        entry.deleted = gone.map(c => ({ id: c.path.split("/")[1], data: c.before }));
+        entry.relinked = changes.filter(c => c.path.startsWith("tasks/") && c.before && c.after && ids.includes(c.before.dep) && !c.after.dep).map(c => ({ id: c.path.split("/")[1], dep: c.before.dep }));
+      }
+      await S.db.collection("log").add(entry);
     }
     setSync("live", "Saved");
     if (notes.length) await queueNotify(notes);
@@ -881,7 +890,7 @@ function followChoice(mode) {
 function openMovePicker(id) {
   const t = task(id); if (!t) return;
   const nd = nextOpenDay(t.owner, t.hrs, addWork(TODAY, 1)), mon = (() => { let d = addWork(TODAY, 1); while (pd(d).getDay() !== 1) d = addWork(d, 1); return d; })();
-  const len = t.start ? span(t) : 1, gated = !(LEADS_SKIP_DATE_APPROVAL && isLead()) && (t.prio === "High" || t.prio === "Medium");
+  const len = t.start ? span(t) : 1, gated = !leadDirect() && (t.prio === "High" || t.prio === "Medium");
   document.getElementById("modalRoot").innerHTML = '<div class="scrim" data-mclose style="z-index:21"></div><div class="modal" role="dialog" aria-modal="true" aria-labelledby="mvT"><h2 id="mvT">Move "' + esc(t.item) + '"</h2>' +
     '<p class="muted small">Now ' + rangeTxt(t) + ". It keeps its length (" + len + " workday" + (len === 1 ? "" : "s") + ")." + (gated ? " " + esc(t.prio) + " priority: one approval from Arron, Lucia or Jo before it changes." : "") + "</p>" +
     '<div class="row" style="margin:10px 0"><button class="btn sm" type="button" data-moveday="' + id + '" data-day="' + addWork(TODAY, 1) + '">Tomorrow</button><button class="btn sm" type="button" data-moveday="' + id + '" data-day="' + nd + '">' + esc(t.owner) + "'s next free day (" + fmt(nd, true) + ')</button><button class="btn sm" type="button" data-moveday="' + id + '" data-day="' + mon + '">Next Monday</button></div>' +
@@ -986,13 +995,15 @@ window.addEventListener("resize", () => { clearTimeout(drawLinks.t); drawLinks.t
 
 /* ===================== approvals: big changes need a review ===================== */
 /* Rules (from Arron):
-   - Leads are Arron, Lucia and Jo. Moving dates, reassigning or deleting a High or Medium task needs one approval from a lead other than the person asking; Low goes straight through (logged). Leads change dates directly.
-   - Only leads can set or change priority; any priority change, raising to High included, needs one approval from another lead.
+   - Leads are Arron, Lucia and Jo. Moving dates, reassigning or deleting a High or Medium task needs one approval from a lead other than the person asking; Low goes straight through (logged).
+   - Leads change dates, owner and priority and delete tasks of any priority (subtasks included) directly (LEADS_ACT_DIRECTLY, Arron OK Dec 7). Deleted tasks are kept in full in the History entry, and a lead can restore them there.
+   - Only leads can set or change priority.
    - Turning an idea into scheduled work goes to a team vote, unless a lead approved it to the parking lot first (then a lead schedules it directly).
    - Moving a main milestone's deadline stays a team vote. Arron's own changes go through the same process.
    - Team votes pass with more than half of the reviewers approving. Any "ask for changes" sends it back. After 2 workdays Arron has the final say. */
 const GATED = ["start", "end", "owner", "prio"];
 const canSetPrio = () => LEADS.includes(S.me);
+const leadDirect = () => LEADS_ACT_DIRECTLY && LEADS.includes(S.me);
 const LEVEL_NAME = { 2: "team", 1: "lucia" };
 function rangeTxt(o) { return o.start ? (o.start === o.end || !o.end ? fmt(o.start) : fmt(o.start) + " to " + fmt(o.end)) : "no dates"; }
 function classify(changes) {
@@ -1014,14 +1025,14 @@ function classify(changes) {
     if (!c.path.startsWith("tasks/") || !b) { direct.push(c); return; }
     const base = b.prio === "Low" ? 0 : 1; /* High and Medium: one approval from another lead (Arron, Lucia, Jo); team vote dropped for High, Arron OK Dec 1 */
     if (a === null) {
-      if (base > 0) { lvl = Math.max(lvl, base); patches.push({ path: c.path, del: true, prev: b, item: b.item }); lines.push("Delete \"" + b.item + "\""); }
+      if (base > 0 && !leadDirect()) { lvl = Math.max(lvl, base); patches.push({ path: c.path, del: true, prev: b, item: b.item }); lines.push("Delete \"" + b.item + "\""); }
       else direct.push(c);
       return;
     }
     let need = 0; const f = {}, prev = {}, l = [];
-    if (a.prio !== b.prio) { need = Math.max(need, 1); f.prio = a.prio; prev.prio = b.prio; l.push("priority " + b.prio + " → " + a.prio); }
-    if ((a.start || "") !== (b.start || "") || (a.end || "") !== (b.end || "")) { if (base > 0 && !(LEADS_SKIP_DATE_APPROVAL && isLead())) { need = Math.max(need, base); f.start = a.start; f.end = a.end; prev.start = b.start; prev.end = b.end; l.push(rangeTxt(b) + " → " + rangeTxt(a)); } }
-    if (a.owner !== b.owner) { if (base > 0) { need = Math.max(need, base); f.owner = a.owner; prev.owner = b.owner; l.push("owner " + b.owner + " → " + a.owner); } }
+    if (a.prio !== b.prio && !leadDirect()) { need = Math.max(need, 1); f.prio = a.prio; prev.prio = b.prio; l.push("priority " + b.prio + " → " + a.prio); }
+    if ((a.start || "") !== (b.start || "") || (a.end || "") !== (b.end || "")) { if (base > 0 && !leadDirect()) { need = Math.max(need, base); f.start = a.start; f.end = a.end; prev.start = b.start; prev.end = b.end; l.push(rangeTxt(b) + " → " + rangeTxt(a)); } }
+    if (a.owner !== b.owner) { if (base > 0 && !leadDirect()) { need = Math.max(need, base); f.owner = a.owner; prev.owner = b.owner; l.push("owner " + b.owner + " → " + a.owner); } }
     if (!need) { direct.push(c); return; }
     lvl = Math.max(lvl, need);
     patches.push({ path: c.path, fields: f, prev, item: b.item });
@@ -1111,13 +1122,15 @@ function reqHTML(r, mode) {
 function vApprovals() {
   const all = Object.values(S.requests || {}).sort((a, b) => (b.at || "").localeCompare(a.at || ""));
   const mine = awaitingMe(), others = all.filter(r => r.status === "pending" && !mine.includes(r)), done = all.filter(r => r.status !== "pending").slice(0, 20);
-  return '<div class="vhead"><div><h2>Approvals</h2><p>Big changes wait here for a review before they happen. High and Medium priority work needs one approval from Arron, Lucia or Jo, Low goes straight through. Only Arron and Lucia set priorities.</p></div></div>' +
+  return '<div class="vhead"><div><h2>Approvals</h2><p>Big changes wait here for a review before they happen. When a teammate moves, reassigns or deletes High or Medium priority work, it needs one approval from Arron, Lucia or Jo; Low goes straight through. Arron, Lucia and Jo make these changes directly, and only they set priorities.</p></div></div>' +
     '<div class="grid2"><div><div class="sec" style="margin-top:0">Waiting for you</div><div class="panel">' + (mine.length ? mine.map(r => reqHTML(r)).join("") : '<div class="empty">Nothing waiting for your review.</div>') + "</div>" +
     '<div class="sec">Other open requests</div><div class="panel">' + (others.length ? others.map(r => reqHTML(r)).join("") : '<div class="empty">No other open requests.</div>') + "</div></div>" +
     '<div><div class="sec" style="margin-top:0">Recently decided</div><div class="panel">' + (done.length ? done.map(r => reqHTML(r)).join("") : '<div class="empty">Nothing decided yet.</div>') + "</div>" +
     '<div class="panel pad" style="margin-top:12px"><h3 style="font-size:15px;margin-bottom:6px">How it works</h3><ul class="small" style="margin:0;padding-left:18px;line-height:1.6">' +
       "<li>Moving, reassigning or deleting a <b>High</b> or <b>Medium</b> task: one approval from Arron, Lucia or Jo (not the person asking). <b>Low</b>: goes straight through.</li>" +
-      "<li>Any priority change, raising to <b>High</b> included: one approval from Arron, Lucia or Jo.</li>" +
+      "<li>Arron, Lucia and Jo move, reassign, change the priority of and delete tasks of any priority directly, with no approval. Only they set priorities.</li>" +
+      "<li>A deleted task, with its subtasks, is kept in full in History. Arron, Lucia or Jo can bring it back with <b>Restore</b> on that entry.</li>" +
+      "<li>Milestones keep their rules for everyone: moving or deleting a main milestone is a team vote; moving or deleting a sub-milestone needs one approval.</li>" +
       "<li>Scheduling an idea as real work: team vote. Or Arron, Lucia or Jo approve it to the parking lot, with a priority and month, and turn it into a task later with no vote.</li>" +
       "<li>Nobody approves their own request: it goes to the other leads, and the first answer decides.</li>" +
       "<li>A team vote passes once more than half approve. Anyone can ask for changes, which sends it back with their note. After 2 workdays Arron has the final say.</li>" +
@@ -2117,13 +2130,28 @@ function vHours() {
     '<p class="small muted" style="margin:10px 0 0">Enter the real window you worked, like in your tracker. Two entries can\'t overlap, time can\'t be logged ahead, and it has to be logged within 7 days of the work.</p></div></div></div>';
 }
 
+/* a History entry for deleted tasks keeps a full copy of them; leads bring them back from here as they were */
+const restorable = l => (l.deleted || []).filter(d => d && d.id && d.data && !S.tasks[d.id]);
+function restoreBtn(l) {
+  if (!isLead() || !l._id || !restorable(l).length) return "";
+  return ' <button class="btn sm" type="button" data-logrestore="' + esc(l._id) + '">Restore</button>';
+}
+function restoreDeleted(logId) {
+  const l = S.log.find(x => x._id === logId); if (!l || !isLead()) return;
+  const back = restorable(l); if (!back.length) { toast("Those tasks are already back."); return; }
+  const ids = back.map(d => d.id);
+  const ch = back.map(d => ({ path: "tasks/" + d.id, before: null, after: clone(d.data) }));
+  (l.relinked || []).forEach(x => { const t = task(x.id); if (t && !t.dep && ids.includes(x.dep)) ch.push(changeTask(x.id, { dep: x.dep })); });
+  const main = back.find(d => !ids.includes(d.data.parent)) || back[0], subs = back.filter(d => d.data.parent && ids.includes(d.data.parent)).length;
+  commit(ch, "Restored: " + (back.length > 1 && !subs ? back.length + " tasks" : main.data.item), { skipGate: true, details: subs ? "and " + subs + " subtask" + (subs === 1 ? "" : "s") : "" });
+}
 function vBackup() {
   const b = S.backup, lead = S.isOwner;
   const status = S.backupState === "running" ? "Backing up…" : S.backupMsg || (b ? "Last backup " + esc(b.at) + " by " + esc(b.by) + (b.ok ? "" : " (failed)") : "No backup yet.");
   const sender = S.meta.sender, rp = S.restorePreview;
-  return '<div class="vhead"><div><h2>History and backup</h2><p>Every change is recorded below. A full copy goes to the backup Google Sheet, which only Arron and Lucia can open.</p></div></div>' +
+  return '<div class="vhead"><div><h2>History and backup</h2><p>Every change is recorded below. A deleted task is kept in full on its entry, and Arron, Lucia or Jo can bring it back with Restore. A full copy goes to the backup Google Sheet, which only Arron and Lucia can open.</p></div></div>' +
     '<div class="grid2"><div><div class="sec" style="margin-top:0">Recent changes</div><div class="panel log">' +
-      (S.log.length ? S.log.slice(0, 100).map(l => '<div class="lrow"><span class="num small muted">' + esc((l.at || "").replace("T", " ").slice(0, 16)) + '</span><span class="small"><b>' + esc(l.by) + '</b></span><span>' + esc(l.action) + (l.details ? ' <span class="muted small">· ' + esc(l.details) + "</span>" : "") + "</span></div>").join("") : '<div class="empty">No changes yet.</div>') +
+      (S.log.length ? S.log.slice(0, 100).map(l => '<div class="lrow"><span class="num small muted">' + esc((l.at || "").replace("T", " ").slice(0, 16)) + '</span><span class="small"><b>' + esc(l.by) + '</b></span><span>' + esc(l.action) + (l.details ? ' <span class="muted small">· ' + esc(l.details) + "</span>" : "") + restoreBtn(l) + "</span></div>").join("") : '<div class="empty">No changes yet.</div>') +
     "</div></div><div>" + (lead ? "" : '<div class="panel pad"><h3 style="font-size:16px">Your work is saved live</h3><p class="small muted" style="margin:4px 0 0">Every change saves to the shared hub the moment you make it, and everyone sees the same up-to-date version. A full backup copy is also made automatically every hour. You don\'t need to do anything.</p></div>' + (S.meta.sender && S.meta.sender.lastRun ? '<p class="small muted" style="margin:10px 2px">Last automatic backup check ' + esc(fmtTime(S.meta.sender.lastRun)) + ".</p>" : "") + "</div></div>") + (!lead ? "" :
     '<div class="panel pad"><h3 style="font-size:16px">Email and tracker sender</h3><p class="small muted" style="margin:4px 0 0">' + (sender && sender.lastRun ? "Last ran " + esc(fmtTime(sender.lastRun)) + (sender.note ? ". " + esc(sender.note) : "") + (sender.mode !== "live" ? " <b>Trial mode:</b> it only emails notifications from this hub. The morning digest, time trackers and Sheet backup start when the team switches over." : "") : "Hasn't run yet. It runs every hour on weekdays and emails notifications, fills the time trackers and backs up the hub.") + "</p></div>" +
     '<div class="panel pad" style="margin-top:12px"><h3 style="font-size:16px">Backup Sheet</h3><p class="small muted" style="margin:4px 0 10px">' + status + "</p>" +
@@ -2794,6 +2822,7 @@ document.addEventListener("click", e => {
     }
     if (kind === "shift") { const n = +x.dataset.n; const ch = ids.filter(id => task(id).start).map(id => { const t = task(id); return changeTask(id, { start: addWork(t.start, n), end: addWork(t.end || t.start, n) }); }); commit(ch, "Moved " + ch.length + " tasks " + (n > 0 ? "later" : "earlier") + " by a day"); return; }
   }
+  if ((x = q("[data-logrestore]"))) { restoreDeleted(x.dataset.logrestore); return; }
   if ((x = q("[data-backup]"))) { backupNow(true); return; }
   if ((x = q("[data-restore]"))) { if (S.isOwner) restorePreview(); return; }
   if ((x = q("[data-restore-cancel]"))) { S.restorePreview = null; render(); return; }
@@ -2967,7 +2996,7 @@ fromHash(); renderTabs();
   db.collection("notify").orderBy("at", "desc").limit(400).onSnapshot(snap => { const next = {}; snap.docs.forEach(d => { next[d.id] = Object.assign({ id: d.id }, d.data()); }); S.notify = next; reRender(); }, onErr);
   let logReady = false;
   db.collection("log").orderBy("at", "desc").limit(300).onSnapshot(snap => {
-    S.log = snap.docs.map(d => d.data());
+    S.log = snap.docs.map(d => Object.assign({ _id: d.id }, d.data()));
     if (logReady && !snap.metadata.hasPendingWrites) { const fresh = snap.docChanges().filter(c => c.type === "added").map(c => c.doc.data()).filter(l => l.by && l.by !== S.me && !String(l.by).startsWith(S.me + " ")); if (fresh.length) toast(fresh.length === 1 ? fresh[0].by + ": " + fresh[0].action : fresh.length + " updates from " + [...new Set(fresh.map(l => l.by))].join(", ")); }
     if (!snap.metadata.fromCache) logReady = true;
     if (S.view === "backup") render();

@@ -36,6 +36,14 @@ Five Supabase auth users: arron@, lucia@, florencia@, luciana@, joanna@ (all eec
 - Notes live in the `feedback` collection: kind (dislike, idea, like, bug), text, weight 1 to 3, by, at, status (new, planned, done, declined), votes ("me too"), where, panel, taskId, device, reply.
 - The Feedback tab lists them by area. Arron and Lucia set a status and an optional note back. "Copy batch for Claude" copies every Next batch note as a brief to paste into Claude Code. "Mark batch done" closes the batch and messages each author.
 
+## Approvals (rules in `classify()` in index.html; updated Dec 7, 2026, Arron OK by email)
+- Leads are Arron, Lucia and Jo (`LEADS`). Only leads set priorities.
+- Teammates who aren't leads: moving, reassigning or deleting a High or Medium task needs one approval from a lead (not the person asking). Low goes straight through.
+- Leads change a task's dates, owner and priority, and delete tasks of any priority (subtasks with it), directly with no request. Delete still asks "Click again to delete" and shows Undo. One switch controls this: `LEADS_ACT_DIRECTLY` (set to false to send leads' changes for approval again).
+- Unchanged for everyone: moving or deleting a main milestone is a team vote, a sub-milestone needs one approval, and ideas go to a team vote unless a lead approved them to the parking lot.
+- Restoring deleted tasks: every delete writes a full copy of each deleted task (and its subtasks) into its History log entry (`deleted: [{id, data}]`, plus `relinked` for tasks whose "waits on" link was cleared). In History and backup, leads see **Restore** on that entry; it puts the tasks back exactly as they were and relinks them. The button disappears once the tasks exist again. Only the newest 300 log entries are loaded, so very old deletes drop out of reach.
+- Test: `node tests/browser/approvals.test.js`.
+
 ## Hours and dashboards (added Nov 11, 2026)
 - The team logs hours in the hub instead of the tracker sheets. Entries live in `time/<Name>/entries`.
 - Two ways to log: a timer (started from a task or the Hours tab, one at a time, shown in a strip under the tabs) or a typed-in window with a start and end time. Nothing is pre-filled from planned hours. Entries cannot overlap, cannot be in the future, and cannot exceed 10 hours.
