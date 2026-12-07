@@ -510,7 +510,7 @@ const LEADS = ["Arron", "Lucia", "Jo"]; /* Jo added as an approver equal to Arro
 /* when true, leads (Arron, Lucia, Jo) change a task's dates, owner and priority, and delete tasks of any priority, directly with no approval (Arron OK Dec 7).
    Set to false to send those changes for approval again. Milestone deadlines and deletes, and ideas, keep their own rules either way. */
 const LEADS_ACT_DIRECTLY = true;
-const STATUSES = ["Not started", "Working on it", "Waiting on Arron", "Done"];
+const STATUSES = ["Not started", "Working on it", "Waiting on Arron", "On hold", "Done"];
 const PRIOS = ["High", "Medium", "Low"];
 const WORK_TYPES = ["Build", "Meeting", "Prep and follow-up", "Admin"];
 const DEFAULT_CLIENTS = [
@@ -571,7 +571,8 @@ const clients = () => (S.meta.clients && S.meta.clients.list && S.meta.clients.l
 const DEFAULT_HOLD = ["IGPCo."];
 const holdIds = () => (S.meta.projects && Array.isArray(S.meta.projects.hold)) ? S.meta.projects.hold : DEFAULT_HOLD;
 const isHeld = cid => !!cid && holdIds().includes(cid);
-const onHold = t => !!t && !isDone(t) && isHeld(t.client);
+/* a task is paused when its own status is On hold or its whole project is on hold */
+const onHold = t => !!t && !isDone(t) && (t.status === "On hold" || isHeld(t.client));
 const canHold = () => LEADS.includes(S.me);
 function setHold(cid, hold) {
   if (!cid || !canHold()) return;
@@ -602,7 +603,7 @@ function statusPills(t) {
   if (t.status === "Working on it") out += '<span class="pill st-prog">In progress</span>';
   if (t.status === "Waiting on Arron") out += '<span class="pill st-wait">Waiting on Arron</span>';
   const st = state(t);
-  if (st === "hold") out += '<span class="pill st-hold">Project on hold</span>';
+  if (st === "hold") out += '<span class="pill st-hold">' + (t.status === "On hold" ? "On hold" : "Project on hold") + "</span>";
   if (st === "late") out += '<span class="pill st-late">Overdue</span>';
   if (st === "today") out += '<span class="pill st-today">Due today</span>';
   if (blocker(t) && t.start && t.start <= TODAY) out += '<span class="pill st-block">Blocked</span>';
@@ -629,9 +630,11 @@ function passF(t) {
   if (F.owner !== "All" && t.owner !== F.owner) return false;
   if (F.client !== "All" && (t.client || "") !== F.client) return false;
   if (F.group !== "All" && (t.group || "Other") !== F.group) return false;
+  if (F.prio && F.prio !== "All" && t.prio !== F.prio) return false;
   if (q && !(t.item + " " + (t.notes || "") + " " + (t.group || "") + " " + clientName(t.client)).toLowerCase().includes(q)) return false;
   return true;
 }
+const hideHeld = () => S.f.hideHeld !== false;
 function filterBar(opts2) {
   opts2 = opts2 || {};
   const groups = [...new Set(tasks().map(t => t.group || "Other"))].sort();
@@ -639,8 +642,10 @@ function filterBar(opts2) {
     '<select class="sel" id="fOwner" aria-label="Owner">' + ['<option value="All">Everyone</option>'].concat(OWNERS.map(o => '<option' + (o === S.f.owner ? " selected" : "") + ">" + o + "</option>")).join("") + "</select>" +
     '<select class="sel" id="fClient" aria-label="Client">' + clientOpts(S.f.client, true) + "</select>" +
     '<select class="sel" id="fGroup" aria-label="Group"><option value="All">All groups</option>' + groups.map(g => '<option value="' + esc(g) + '"' + (g === S.f.group ? " selected" : "") + ">" + esc(groupName(g)) + "</option>").join("") + "</select>" +
+    '<select class="sel" id="fPrio" aria-label="Priority"><option value="All">Any priority</option>' + PRIOS.map(p => "<option" + (p === S.f.prio ? " selected" : "") + ">" + p + "</option>").join("") + "</select>" +
     (opts2.hideDone ? '<label class="tg"><input type="checkbox" id="fHide"' + (S.f.hideDone ? " checked" : "") + "> Hide done</label>" : "") +
-    ((S.f.owner !== "All" || S.f.client !== "All" || S.f.group !== "All" || S.f.q) ? '<button class="btn sm ghost" type="button" data-fclear>Clear filters</button>' : "") +
+    (opts2.hold ? (() => { const n = tasks().filter(onHold).length; return n ? '<label class="tg"><input type="checkbox" id="fHeld"' + (hideHeld() ? " checked" : "") + "> Hide on hold (" + n + ")</label>" : ""; })() : "") +
+    ((S.f.owner !== "All" || S.f.client !== "All" || S.f.group !== "All" || S.f.q || (S.f.prio && S.f.prio !== "All")) ? '<button class="btn sm ghost" type="button" data-fclear>Clear filters</button>' : "") +
     (S.f.client !== "All" && S.f.client && canHold() ? '<button class="btn sm' + (isHeld(S.f.client) ? " pri" : "") + '" type="button" data-hold="' + esc(S.f.client) + '" data-on="' + (isHeld(S.f.client) ? "0" : "1") + '">' + (isHeld(S.f.client) ? "Resume project" : "Put project on hold") + "</button>" : "") +
     (S.f.client !== "All" && isHeld(S.f.client) ? '<span class="pill st-hold">On hold</span>' : "") +
     (opts2.extra || "") + "</div>";
@@ -1058,8 +1063,23 @@ async function createRequest(title, patches, lines, lvl, extraNote) {
   return ok;
 }
 const pendingReqs = () => Object.values(S.requests || {}).filter(r => r.status === "pending");
+/* a request is outdated when what it changes has changed since it was asked (or is gone): approving it would undo newer work */
+function reqOutdated(r) {
+  return (r.patches || []).some(p => {
+    if (p.create || !p.path) return false;
+    const [c, id] = p.path.split("/"), cur = (S[c] || {})[id];
+    if (!cur) return true;
+    if (p.del) return false;
+    return Object.keys(p.prev || {}).some(k => String(cur[k] == null ? "" : cur[k]) !== String(p.prev[k] == null ? "" : p.prev[k]));
+  });
+}
+async function closeOutdated(id) {
+  const r = S.requests[id]; if (!r || r.status !== "pending" || !(isLead() || r.from === S.me) || !reqOutdated(r)) return;
+  const next = Object.assign({}, r, { status: "withdrawn", decidedAt: new Date().toISOString(), decidedBy: S.me, note: ((r.note ? r.note + " " : "") + "Closed as outdated by " + S.me + ".").trim() }); delete next.id;
+  await commit([{ path: "requests/" + id, before: before(S.requests, id), after: next }], "Closed outdated request: " + r.title, { skipGate: true, noUndo: true });
+}
 const pendingFor = taskId => pendingReqs().filter(r => (r.patches || []).some(p => p.path === "tasks/" + taskId));
-const awaitingMe = () => pendingReqs().filter(r => (r.reviewers || []).includes(S.me) && !(r.votes && r.votes[S.me]));
+const awaitingMe = () => pendingReqs().filter(r => (r.reviewers || []).includes(S.me) && !(r.votes && r.votes[S.me]) && !reqOutdated(r));
 function tally(r) {
   const v = r.votes || {}, revs = r.reviewers || [];
   const approvals = revs.filter(p => v[p] && v[p].vote === "approve").length;
@@ -1106,9 +1126,12 @@ function reqHTML(r, mode) {
   const stPill = st === "pending" ? '<span class="pill st-today">' + (r.level === "team" ? approvals + " of " + revs.length + " approved" : "Waiting on " + esc(orTxt(revs))) + "</span>" : st === "approved" ? '<span class="pill st-done">Approved</span>' : st === "revise" ? '<span class="pill st-wait">Changes asked</span>' : '<span class="pill">' + esc(st[0].toUpperCase() + st.slice(1)) + "</span>";
   const canVote = st === "pending" && revs.includes(S.me) && !v[S.me];
   const ownerFinal = st === "pending" && S.me === "Arron" && r.level === "team" && !(v.Arron && v.Arron.final);
+  const old = st === "pending" && reqOutdated(r), mineReq = st === "pending" && r.from === S.me;
   return '<div class="flag"><div class="hd"><span class="ftype ' + (r.level === "team" ? "ft-blocker" : "ft-question") + '">' + esc(levelTxt) + '</span><div style="min-width:0"><b>' + esc(r.title) + "</b> " + stPill + (overdue ? ' <span class="pill st-late">Past ' + fmt(r.closesAt) + ", Arron decides</span>" : "") +
     '<ul style="margin:6px 0 0;padding-left:18px">' + (r.lines || []).map(l => "<li>" + esc(l) + "</li>").join("") + "</ul>" +
     (r.note ? '<div class="small muted" style="margin-top:4px">' + esc(r.note) + "</div>" : "") +
+    (old ? '<div class="small" style="margin-top:6px;color:var(--bad)"><b>Outdated:</b> this has changed since it was asked, so approving it would undo the newer change. Close it instead.</div>' : "") +
+    (mineReq ? '<div class="small muted" style="margin-top:4px">You asked for this, so you don\'t vote on it' + (ownerFinal ? ". As the owner you can give the final say below, or withdraw it" : "; withdraw it if it\'s no longer needed") + ".</div>" : "") +
     '<div class="row small muted" style="margin-top:6px"><span>Asked by <b>' + esc(r.from) + '</b></span><span class="num">' + esc(fmtTime(r.at)) + "</span>" + (st === "pending" ? "<span>Decision by " + fmt(r.closesAt) + "</span>" : "") + "</div>" +
     '<div class="row" style="margin-top:6px">' + revs.map(p => { const x = v[p]; return '<span class="pill ' + (x ? (x.vote === "approve" ? "st-done" : x.vote === "revise" ? "st-wait" : "st-late") : "") + '" title="' + esc(x && x.comment ? x.comment : "") + '">' + esc(p) + (x ? (x.vote === "approve" ? " ✓" : x.vote === "revise" ? " ↺" : " ✕") : " …") + "</span>"; }).join("") + "</div>" +
     revs.filter(p => v[p] && v[p].comment).map(p => '<div class="small" style="margin-top:4px"><b>' + esc(p) + ":</b> " + esc(v[p].comment) + "</div>").join("") +
@@ -1116,7 +1139,7 @@ function reqHTML(r, mode) {
     (canVote || ownerFinal ? '<div class="resolve"><input id="rc-' + r.id + '" placeholder="Comment (needed if you ask for changes)" aria-label="Comment">' +
       (canVote ? '<button class="btn pri sm" type="button" data-vote-r="' + r.id + '" data-v="approve">Approve</button><button class="btn sm" type="button" data-vote-r="' + r.id + '" data-v="revise">Ask for changes</button>' + (r.level !== "team" ? '<button class="btn sm danger" type="button" data-vote-r="' + r.id + '" data-v="decline">Decline</button>' : "") : "") +
       (ownerFinal ? '<button class="btn sm" type="button" data-final-r="' + r.id + '" data-v="approve">Final say: approve</button><button class="btn sm danger" type="button" data-final-r="' + r.id + '" data-v="decline">Final say: decline</button>' : "") + "</div>" : "") +
-    (st === "pending" && r.from === S.me ? '<div class="fixes"><button class="btn sm ghost" type="button" data-withdraw="' + r.id + '">Withdraw</button></div>' : "") +
+    (old && (isLead() || mineReq) ? '<div class="fixes"><button class="btn sm danger" type="button" data-closeold="' + r.id + '">Close as outdated</button></div>' : mineReq ? '<div class="fixes"><button class="btn sm ghost" type="button" data-withdraw="' + r.id + '">Withdraw</button></div>' : "") +
     (st === "revise" && r.from === S.me ? '<div class="fixes small muted">Make the change again with the requested edits and it goes back for review.</div>' : "") + "</div>";
 }
 function vApprovals() {
@@ -1398,7 +1421,10 @@ function flagsFor(person) {
   return { auto: dedupe(a), manual: m };
 }
 const myInbox = () => Object.values(S.notify).filter(n => n.to === S.me).sort((a, b) => (b.at || "").localeCompare(a.at || ""));
-const unread = () => myInbox().filter(n => !n.read);
+/* Hub updates (feedback replies and the like) sit in their own list and don't count in the red badge */
+const isUpdate = n => n.type === "feedback";
+const unread = () => myInbox().filter(n => !n.read && !isUpdate(n));
+const unreadUpdates = () => myInbox().filter(n => !n.read && isUpdate(n));
 
 /* ===================== rendering bits ===================== */
 function trow(t, o) {
@@ -1535,7 +1561,7 @@ function scheduleHead() {
 function vSchedule() { return scheduleHead() + (S.sched === "gantt" ? vGantt() : vCalendar()); }
 function vGantt() {
   const cw = S.dayW;
-  const visible = tasks().filter(t => passF(t) && !(S.f.hideDone && isDone(t)));
+  const visible = tasks().filter(t => passF(t) && !(S.f.hideDone && isDone(t)) && !(hideHeld() && onHold(t)));
   const msMode = S.gby === "milestone" && mss().length > 0;
   const crit = S.crit ? critInfo() : { ids: new Set(), ends: [] };
   const days = dayRange(visible.concat(mss().filter(m => m.date && m.status !== "done").map(m => ({ start: m.date, end: m.date })))), ti = days.indexOf(TODAY), width = days.length * cw;
@@ -1621,7 +1647,7 @@ function vGantt() {
     '<div class="seg" role="group" aria-label="Group by"><button type="button" data-gby="group" aria-pressed="' + !msMode + '">By group</button><button type="button" data-gby="milestone" aria-pressed="' + msMode + '">By milestone</button></div>' +
     '<div class="seg" role="group" aria-label="Zoom">' + [[30, "S"], [46, "M"], [70, "L"]].map(([w, n]) => '<button type="button" data-zoom="' + w + '" aria-pressed="' + (S.dayW === w) + '">' + n + "</button>").join("") + "</div>" +
     '<button class="btn sm" type="button" data-collall="1">Collapse all</button><button class="btn sm" type="button" data-collall="0">Expand all</button>';
-  return filterBar({ hideDone: true, extra }) +
+  return filterBar({ hideDone: true, hold: true, extra }) +
     '<div class="legend" style="margin-bottom:10px">' + (S.colorBy === "project" ? clients().filter(c => visible.some(t => t.client === c.id)).map(c => '<span><i class="bcl ' + ckey(c.id) + '"></i>' + esc(c.id) + "</span>").join("") + '<span class="muted">Left edge = person</span>'
       : S.colorBy === "priority" ? ["High", "Medium", "Low"].map(x => '<span><i class="bpr-' + x + '"></i>' + x + "</span>").join("") + '<span class="muted">Left edge = project</span>'
       : OWNERS.map(o => '<span><i class="b-' + cls(o) + '"></i>' + o + "</span>").join("") + '<span class="muted">Left edge = project</span>') +
@@ -1655,7 +1681,7 @@ function vCalendar() {
     '<div class="legend2">' + Object.keys(CATS).map(k => '<button class="kchip c-' + k + '" type="button" data-calcat="' + k + '" aria-pressed="' + !S.calHidden[k] + '"><i></i>' + CATS[k] + "</button>").join("") +
     '<button class="kchip kms" type="button" data-calms aria-pressed="' + S.calMs + '"><i></i>Milestones</button>' +
     '<button class="kchip" style="--c:var(--accent)" type="button" data-caltasks aria-pressed="' + S.calTasks + '"><i></i>Task due dates</button><span class="small muted" style="align-self:center">Dashed means the date still needs confirming.</span></div>' +
-    (S.calTasks ? filterBar() : "") + '<div class="cal">' + ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(d => '<div class="dow">' + d + "</div>").join("");
+    (S.calTasks ? filterBar({ hold: true }) : "") + '<div class="cal">' + ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(d => '<div class="dow">' + d + "</div>").join("");
   for (let i = 0; i < cells; i++) {
     const dd = new Date(y, m, 1 - off + i), ds = iso(dd), wdN = dd.getDay();
     const todays = evs.filter(e => e.start <= ds && endOf(e) >= ds), top = todays.reduce((mx, e) => Math.max(mx, lane[e.id]), -1);
@@ -1796,11 +1822,12 @@ function nHTML(n) {
     (!n.read ? '<button class="btn sm" type="button" data-readn="' + n.id + '">Mark read</button>' : "<span></span>") + "</div>";
 }
 function vMessages() {
-  const inbox = myInbox().slice(0, 60), chat = commentsOn("chat").slice(-150);
+  const inbox = myInbox().filter(n => !isUpdate(n)).slice(0, 60), updates = myInbox().filter(isUpdate).slice(0, 40), chat = commentsOn("chat").slice(-150);
   const recent = Object.values(S.comments).filter(c => c.target !== "chat" && c.kind !== "dates" && task(c.target)).sort((a, b) => (b.at || "").localeCompare(a.at || "")).slice(0, 12);
   return '<div class="vhead"><div><h2>Messages</h2><p>Team chat for anything that isn\'t tied to one task. Tag someone with @ and they get it in their inbox and by email. For a specific task, comment on the task itself.</p></div></div>' +
     '<div class="grid2"><div class="panel chatbox"><div class="chatlist" id="chatlist">' + (chat.length ? chat.map(cmtHTML).join("") : '<div class="empty">No messages yet. Say hi to the team.</div>') + '</div><div class="chatfoot">' + composer("chat", "Message the team. Use @Lucia, @Flor, @Luciana or @Arron to tag someone.") + "</div></div>" +
     '<div><div class="sec" style="margin-top:0;display:flex;justify-content:space-between;align-items:center"><span>Your inbox</span>' + (unread().length ? '<button class="btn sm" type="button" data-readall>Mark all read</button>' : "") + '</div><div class="panel">' + (inbox.length ? inbox.map(nHTML).join("") : '<div class="empty">Nothing here yet. When someone gives you a task, tags you or nudges you, it shows up here.</div>') + "</div>" +
+    '<div class="sec" style="display:flex;justify-content:space-between;align-items:center"><span>Hub updates' + (unreadUpdates().length ? ' <span class="badge num">' + unreadUpdates().length + "</span>" : "") + "</span>" + (unreadUpdates().length ? '<button class="btn sm" type="button" data-readupd>Mark read</button>' : "") + '</div><details class="panel"' + (S.updOpen ? " open" : "") + ' data-updbox><summary class="small muted" style="padding:10px 14px;cursor:pointer">' + (updates.length ? updates.length + " update" + (updates.length === 1 ? "" : "s") + " about the Hub (feedback replies and changes)" : "No Hub updates yet") + "</summary>" + updates.map(nHTML).join("") + "</details>" +
     '<div class="sec">Latest task comments</div><div class="panel">' + (recent.length ? recent.map(c => '<div class="nrow read"><span></span><div style="min-width:0"><div class="small"><b>' + esc(c.by) + '</b> <span class="cc">' + esc(fmtTime(c.at)) + '</span> on <button class="btn ghost sm" type="button" data-task="' + c.target + '">' + esc(task(c.target).item) + "</button></div><div>" + linkify(c.text) + "</div></div><span></span></div>").join("") : '<div class="empty">No task comments yet.</div>') + "</div></div></div>";
 }
 
@@ -2705,7 +2732,7 @@ function ideaToTask(i, person) {
 }
 function markRead(ids) {
   const ch = ids.map(id => S.notify[id]).filter(n => n && !n.read).map(n => ({ path: "notify/" + n.id, before: before(S.notify, n.id), after: Object.assign(before(S.notify, n.id), { read: true }) }));
-  if (ch.length) commit(ch, "Marked read", { noUndo: true, noLog: true, toast: false });
+  if (ch.length) return commit(ch, "Marked read", { noUndo: true, noLog: true, toast: false }).then(ok => { if (ok === false) toast("Couldn't mark them as read. Check your connection and try again."); return ok; });
 }
 function toggleTick(id) {
   const t = task(id); if (!t) return;
@@ -2742,6 +2769,7 @@ document.addEventListener("click", e => {
   if ((x = q("[data-unlink]"))) { unlink(x.dataset.unlink); return; }
   if ((x = q("[data-vote-r]"))) { castVote(x.dataset.voteR, x.dataset.v, false); return; }
   if ((x = q("[data-final-r]"))) { castVote(x.dataset.finalR, x.dataset.v, true); return; }
+  if ((x = q("[data-closeold]"))) { closeOutdated(x.dataset.closeold); return; }
   if ((x = q("[data-withdraw]"))) { withdrawReq(x.dataset.withdraw); document.getElementById("toastRoot").innerHTML = ""; return; }
   if ((x = q("[data-undo]"))) { undo(); document.getElementById("toastRoot").innerHTML = ""; return; }
   if ((x = q("[data-mclose]"))) { closeModal(); return; }
@@ -2775,13 +2803,14 @@ document.addEventListener("click", e => {
   if ((x = q("[data-flagtask],[data-flagto]")) && !x.matches("select")) { closeDrawer(); go("flags", { type: x.dataset.flagtype || "blocker", task: x.dataset.flagtask || "", to: x.dataset.flagto || "Lucia" }); return; }
   if ((x = q("[data-readn]"))) { markRead([x.dataset.readn]); if (!x.dataset.task) return; }
   if ((x = q("[data-readall]"))) { markRead(unread().map(n => n.id)); return; }
+  if ((x = q("[data-readupd]"))) { markRead(unreadUpdates().map(n => n.id)); return; }
   if ((x = q("[data-task]")) && !S.dragMoved) { if (x.closest("#modalRoot")) closeModal(); openTask(x.dataset.task); return; }
   if ((x = q("[data-tagp]"))) { const ta = document.getElementById(x.dataset.for); if (ta) { const tag = "@" + (x.dataset.tagp === "Florencia" ? "Flor" : x.dataset.tagp) + " "; ta.value = (ta.value && !/\s$/.test(ta.value) ? ta.value + " " : ta.value) + tag; ta.focus(); } return; }
   if ((x = q("[data-sched]"))) { S.sched = x.dataset.sched; saveLocal(); render(); return; }
   if ((x = q("[data-zoom]"))) { S.dayW = +x.dataset.zoom; saveLocal(); S.lastView = null; render(); return; }
   if ((x = q("[data-coll]"))) { const k = x.dataset.coll; if (x.dataset.collinv) S.collapsed[k] = S.collapsed[k] === false; else S.collapsed[k] = !S.collapsed[k]; saveLocal(); render(); return; }
   if ((x = q("[data-collall]"))) { const on = x.dataset.collall === "1"; [...new Set(tasks().map(t => t.group || "Other"))].forEach(g => { S.collapsed["g:" + g] = on; }); saveLocal(); render(); return; }
-  if ((x = q("[data-fclear]"))) { S.f = Object.assign(S.f, { owner: "All", client: "All", group: "All", q: "" }); saveLocal(); render(); return; }
+  if ((x = q("[data-fclear]"))) { S.f = Object.assign(S.f, { owner: "All", client: "All", group: "All", q: "", prio: "All" }); saveLocal(); render(); return; }
   if ((x = q("[data-calnav]"))) { const n = +x.dataset.calnav; if (!n) { const d = pd(REAL_TODAY); S.cal = { y: d.getFullYear(), m: d.getMonth() }; S.calSel = REAL_TODAY; } else { const d = new Date(S.cal.y, S.cal.m + n, 1); S.cal = { y: d.getFullYear(), m: d.getMonth() }; S.calSel = null; } render(); return; }
   if ((x = q("[data-calcat]"))) { const k = x.dataset.calcat; S.calHidden[k] = !S.calHidden[k]; render(); return; }
   if ((x = q("[data-caltasks]"))) { S.calTasks = !S.calTasks; render(); return; }
@@ -2858,6 +2887,8 @@ document.addEventListener("change", e => {
   if (t.id === "fClient") { S.f.client = t.value; saveLocal(); render(); return; }
   if (t.id === "fGroup") { S.f.group = t.value; saveLocal(); render(); return; }
   if (t.id === "fHide") { S.f.hideDone = t.checked; saveLocal(); render(); return; }
+  if (t.id === "fPrio") { S.f.prio = t.value; saveLocal(); render(); return; }
+  if (t.id === "fHeld") { S.f.hideHeld = t.checked; saveLocal(); render(); return; }
   if (t.id === "lstatus") { S.list.status = t.value; render(); return; }
   if (t.id === "ldue") { S.list.due = t.value; render(); return; }
   if (t.id === "hP") { S.hoursPerson = t.value; render(); return; }
@@ -2866,6 +2897,7 @@ document.addEventListener("change", e => {
 });
 let qTimer;
 document.addEventListener("input", e => { if (e.target.id === "fq") { clearTimeout(qTimer); const v = e.target.value; qTimer = setTimeout(() => { S.f.q = v; render(); }, 220); } });
+document.addEventListener("toggle", e => { if (e.target && e.target.matches && e.target.matches("[data-updbox]")) S.updOpen = e.target.open; }, true);
 document.addEventListener("keydown", e => {
   if (e.key === "Escape" && S.linkFrom) { S.linkFrom = null; render(); return; }
   if (e.key === "Escape") { if (document.getElementById("modalRoot").innerHTML) closeModal(); else if (S.drawer) tryCloseDrawer(); }
