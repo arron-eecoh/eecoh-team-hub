@@ -334,6 +334,11 @@ body:has(#modalRoot:not(:empty)) .toast { bottom: auto; top: calc(12px + env(saf
 .chatbox { display: grid; grid-template-rows: minmax(0, 1fr) auto; max-height: max(420px, calc(100dvh - 260px)); }
 .chatlist { overflow-y: auto; padding: 14px 16px; display: grid; gap: 12px; align-content: start; }
 .chatfoot { border-top: 1px solid var(--line); padding: 10px 12px; }
+/* one-on-one chats: conversation list above the chat box */
+.convs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; min-width: 0; }
+.convs button { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); border-radius: 99px; padding: 5px 12px; min-height: 34px; font-size: 13px; max-width: 100%; }
+.convs button.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.convs .dmn { background: var(--bad); color: #fff; border-radius: 99px; padding: 0 6px; font: 600 11px var(--mono); line-height: 17px; }
 .nrow { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; gap: 10px; padding: 10px 16px; border-top: 1px solid var(--line); align-items: start; }
 .nrow:first-child { border-top: 0; }
 .nrow .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-top: 7px; }
@@ -617,7 +622,11 @@ function opts(list, cur) { return list.map(v => '<option value="' + esc(v) + '"'
 function clientOpts(cur, withAll) { return (withAll ? '<option value="All"' + (cur === "All" ? " selected" : "") + ">All clients</option>" : '<option value="">No client</option>') + clients().map(c => '<option value="' + esc(c.id) + '"' + (c.id === cur ? " selected" : "") + ">" + esc(c.name) + (isHeld(c.id) ? " (on hold)" : "") + "</option>").join(""); }
 const groupName = g => (g || "Other").replace(/^\d+\.\s*/, "");
 const commentsOn = target => Object.values(S.comments).filter(c => c.target === target).sort((a, b) => (a.at || "").localeCompare(b.at || ""));
-const cCount = id => Object.values(S.comments).filter(c => c.target === id).length;
+const cCount = id => Object.values(S.comments).filter(c => c.target === id && !isDmTarget(c.target)).length;
+/* one-on-one chats live in comments with target "dm:<A>|<B>" (names sorted) */
+const dmKey = (a, b) => "dm:" + [a, b].sort().join("|");
+const isDmTarget = t => typeof t === "string" && t.slice(0, 3) === "dm:";
+const dmOther = t => t.slice(3).split("|").find(p => p !== S.me) || "";
 function parseMentions(text) {
   const out = new Set(); (text.match(/@([A-Za-z]+)/g) || []).forEach(m => { const p = MENTION[m.slice(1).toLowerCase()]; if (p) out.add(p); });
   return [...out];
@@ -1423,7 +1432,10 @@ function flagsFor(person) {
 const myInbox = () => Object.values(S.notify).filter(n => n.to === S.me).sort((a, b) => (b.at || "").localeCompare(a.at || ""));
 /* Hub updates (feedback replies and the like) sit in their own list and don't count in the red badge */
 const isUpdate = n => n.type === "feedback";
-const unread = () => myInbox().filter(n => !n.read && !isUpdate(n));
+/* one-on-one messages ("dm") don't count in the badge or the inbox either: they show next to the person in Messages */
+const isDm = n => n.type === "dm";
+const unreadDm = p => myInbox().filter(n => !n.read && isDm(n) && n.from === p);
+const unread = () => myInbox().filter(n => !n.read && !isUpdate(n) && !isDm(n));
 const unreadUpdates = () => myInbox().filter(n => !n.read && isUpdate(n));
 
 /* ===================== rendering bits ===================== */
@@ -1822,10 +1834,17 @@ function nHTML(n) {
     (!n.read ? '<button class="btn sm" type="button" data-readn="' + n.id + '">Mark read</button>' : "<span></span>") + "</div>";
 }
 function vMessages() {
-  const inbox = myInbox().filter(n => !isUpdate(n)).slice(0, 60), updates = myInbox().filter(isUpdate).slice(0, 40), chat = commentsOn("chat").slice(-150);
-  const recent = Object.values(S.comments).filter(c => c.target !== "chat" && c.kind !== "dates" && task(c.target)).sort((a, b) => (b.at || "").localeCompare(a.at || "")).slice(0, 12);
-  return '<div class="vhead"><div><h2>Messages</h2><p>Team chat for anything that isn\'t tied to one task. Tag someone with @ and they get it in their inbox and by email. For a specific task, comment on the task itself.</p></div></div>' +
-    '<div class="grid2"><div class="panel chatbox"><div class="chatlist" id="chatlist">' + (chat.length ? chat.map(cmtHTML).join("") : '<div class="empty">No messages yet. Say hi to the team.</div>') + '</div><div class="chatfoot">' + composer("chat", "Message the team. Use @Lucia, @Flor, @Luciana or @Arron to tag someone.") + "</div></div>" +
+  const inbox = myInbox().filter(n => !isUpdate(n) && !isDm(n)).slice(0, 60), updates = myInbox().filter(isUpdate).slice(0, 40), chat = commentsOn("chat").slice(-150);
+  const mates = PEOPLE_ORDER.filter(p => p !== S.me), dmWith = mates.includes(S.chatWith) ? S.chatWith : "";
+  const convs = '<div class="convs" role="tablist" aria-label="Conversations"><button type="button" role="tab" data-conv=""' + (dmWith ? "" : ' class="on" aria-selected="true"') + ">Team chat</button>" +
+    mates.map(p => { const n = unreadDm(p).length; return '<button type="button" role="tab" data-conv="' + esc(p) + '"' + (dmWith === p ? ' class="on" aria-selected="true"' : "") + ' aria-label="' + esc(p) + (n ? ", " + n + " unread" : "") + '">' + esc(p) + (n ? '<span class="dmn num">' + n + "</span>" : "") + "</button>"; }).join("") + "</div>";
+  const dmT = dmWith && dmKey(S.me, dmWith), dms = dmT ? commentsOn(dmT).slice(-150) : [];
+  const box = dmWith
+    ? '<div class="panel chatbox"><div class="chatlist" id="chatlist" data-chat="' + esc(dmT) + '">' + (dms.length ? dms.map(cmtHTML).join("") : '<div class="empty">No messages with ' + esc(dmWith) + " yet. Only the two of you see this chat here.</div>") + '</div><div class="chatfoot">' + composer(dmT, "Message " + dmWith + ". Use @ to tag someone.") + "</div></div>"
+    : '<div class="panel chatbox"><div class="chatlist" id="chatlist">' + (chat.length ? chat.map(cmtHTML).join("") : '<div class="empty">No messages yet. Say hi to the team.</div>') + '</div><div class="chatfoot">' + composer("chat", "Message the team. Use @Lucia, @Flor, @Luciana or @Arron to tag someone.") + "</div></div>";
+  const recent = Object.values(S.comments).filter(c => c.target !== "chat" && !isDmTarget(c.target) && c.kind !== "dates" && task(c.target)).sort((a, b) => (b.at || "").localeCompare(a.at || "")).slice(0, 12);
+  return '<div class="vhead"><div><h2>Messages</h2><p>Team chat for anything that isn\'t tied to one task. Tag someone with @ and they get it in their inbox and by email. For a specific task, comment on the task itself. Pick a name for a one-on-one chat.</p></div></div>' +
+    '<div class="grid2"><div style="min-width:0">' + convs + box + "</div>" +
     '<div><div class="sec" style="margin-top:0;display:flex;justify-content:space-between;align-items:center"><span>Your inbox</span>' + (unread().length ? '<button class="btn sm" type="button" data-readall>Mark all read</button>' : "") + '</div><div class="panel">' + (inbox.length ? inbox.map(nHTML).join("") : '<div class="empty">Nothing here yet. When someone gives you a task, tags you or nudges you, it shows up here.</div>') + "</div>" +
     '<div class="sec" style="display:flex;justify-content:space-between;align-items:center"><span>Hub updates' + (unreadUpdates().length ? ' <span class="badge num">' + unreadUpdates().length + "</span>" : "") + "</span>" + (unreadUpdates().length ? '<button class="btn sm" type="button" data-readupd>Mark read</button>' : "") + '</div><details class="panel"' + (S.updOpen ? " open" : "") + ' data-updbox><summary class="small muted" style="padding:10px 14px;cursor:pointer">' + (updates.length ? updates.length + " update" + (updates.length === 1 ? "" : "s") + " about the Hub (feedback replies and changes)" : "No Hub updates yet") + "</summary>" + updates.map(nHTML).join("") + "</details>" +
     '<div class="sec">Latest task comments</div><div class="panel">' + (recent.length ? recent.map(c => '<div class="nrow read"><span></span><div style="min-width:0"><div class="small"><b>' + esc(c.by) + '</b> <span class="cc">' + esc(fmtTime(c.at)) + '</span> on <button class="btn ghost sm" type="button" data-task="' + c.target + '">' + esc(task(c.target).item) + "</button></div><div>" + linkify(c.text) + "</div></div><span></span></div>").join("") : '<div class="empty">No task comments yet.</div>') + "</div></div></div>";
@@ -2409,7 +2428,7 @@ function sheetRows() {
     People: PEOPLE_ORDER.map(p => [p, (S.people[p] && S.people[p].role) || "", cap(p) == null ? "" : cap(p), (S.people[p] && S.people[p].source) || "", emailOf(p)]),
     Log: S.log.slice(0, 1000).map(l => [(l.at || "").replace("T", " ").slice(0, 19), l.by || "", l.action || "", l.itemId || "", l.item || "", l.details || ""]),
     Dates: Object.values(S.dates).sort((a, b) => (a.start || "").localeCompare(b.start || "")).map(d => [d.id, d.title, d.short || "", d.cat, d.start, d.end || "", d.status, d.note || ""]),
-    Comments: Object.values(S.comments).sort((a, b) => (a.at || "").localeCompare(b.at || "")).map(c => [c.id, (c.at || "").replace("T", " ").slice(0, 19), c.by, c.target, c.target === "chat" ? "Team chat" : (task(c.target) ? task(c.target).item : ""), c.text])
+    Comments: Object.values(S.comments).sort((a, b) => (a.at || "").localeCompare(b.at || "")).map(c => [c.id, (c.at || "").replace("T", " ").slice(0, 19), c.by, c.target, c.target === "chat" ? "Team chat" : isDmTarget(c.target) ? "One-on-one" : (task(c.target) ? task(c.target).item : ""), c.text])
   };
 }
 const WIDTH = { Milestones: "M", Tasks: "R", Ideas: "K", Flags: "K", People: "E", Log: "F", Dates: "H", Comments: "F" };
@@ -2665,6 +2684,7 @@ function render() {
   const draftVals = {}; document.querySelectorAll("#view textarea, #view input[type=text], #view input:not([type])").forEach(x => { if (x.id && x.value) draftVals[x.id] = x.value; });
   const gs = document.getElementById("gscroll"), sx = gs ? gs.scrollLeft : null, sy = gs ? gs.scrollTop : null;
   const cl = document.getElementById("chatlist"), atBottom = cl ? cl.scrollHeight - cl.scrollTop - cl.clientHeight < 40 : true;
+  const prevChat = cl ? cl.dataset.chat || "chat" : "";
   /* keep the reader where they are: page scroll and every inner scroller (lists, tables, board) survive a redraw */
   const sameView = S.lastView === S.view, pageY = window.scrollY, pageX = window.scrollX;
   const inner = sameView ? Array.from(el.querySelectorAll(INNER_SCROLL)).map(x => [x.scrollTop, x.scrollLeft]) : [];
@@ -2672,7 +2692,9 @@ function render() {
   Object.keys(draftVals).forEach(k => { const x = document.getElementById(k); if (x && !x.value) x.value = draftVals[k]; });
   const g = document.getElementById("gscroll");
   if (g) { if (sx != null && S.lastView === "schedule") { g.scrollLeft = sx; g.scrollTop = sy; } else { const ti = dayRange().indexOf(TODAY); if (ti > 2) g.scrollLeft = (ti - 2) * S.dayW; } }
-  const c2 = document.getElementById("chatlist"); if (c2 && (atBottom || S.lastView !== "messages")) c2.scrollTop = c2.scrollHeight;
+  const c2 = document.getElementById("chatlist"); if (c2 && (atBottom || S.lastView !== "messages" || prevChat !== (c2.dataset.chat || "chat"))) c2.scrollTop = c2.scrollHeight;
+  /* an open one-on-one chat marks that person's messages read */
+  if (S.view === "messages" && S.chatWith && c2 && c2.dataset.chat) { const ids = unreadDm(S.chatWith).map(n => n.id).filter(id => !dmMarking.has(id)); if (ids.length) { ids.forEach(id => dmMarking.add(id)); setTimeout(() => Promise.resolve(markRead(ids)).then(ok => { if (ok === false) ids.forEach(id => dmMarking.delete(id)); }), 0); } }
   if (sameView) {
     el.querySelectorAll(INNER_SCROLL).forEach((x, i) => { if (inner[i] && x.id !== "gscroll" && x.id !== "chatlist") { x.scrollTop = inner[i][0]; x.scrollLeft = inner[i][1]; } });
     if (window.scrollY !== pageY || window.scrollX !== pageX) window.scrollTo(pageX, pageY);
@@ -2712,8 +2734,14 @@ function bindForms() {
 }
 function sendComment(target, ta) {
   const text = ta.value.trim(); if (!text) return;
-  const ms = parseMentions(text), id = uid("c"), t = target !== "chat" && task(target);
-  const notes = ms.map(p => ({ to: p, type: "mention", taskId: t ? t.id : "", text: S.me + (t ? " on \"" + t.item + "\"" : " in team chat") + ": " + text }));
+  const ms = parseMentions(text), id = uid("c"), dm = isDmTarget(target), t = target !== "chat" && !dm && task(target);
+  const notes = ms.map(p => ({ to: p, type: "mention", taskId: t ? t.id : "", text: S.me + (t ? " on \"" + t.item + "\"" : dm ? " in a one-on-one chat" : " in team chat") + ": " + text }));
+  if (dm) {
+    const other = dmOther(target); if (!other) return;
+    notes.push({ to: other, type: "dm", text: S.me + ": " + text }); ta.value = "";
+    commit([{ path: "comments/" + id, before: null, after: { target, by: S.me, text, at: new Date().toISOString(), mentions: ms } }], "Sent " + other + " a message", { noUndo: true, noLog: true, toast: false, notify: notes });
+    return;
+  }
   if (t && t.owner && !ms.includes(t.owner)) notes.push({ to: t.owner, type: "comment", taskId: t.id, text: S.me + " commented on \"" + t.item + "\": " + text });
   ta.value = "";
   commit([{ path: "comments/" + id, before: null, after: { target, by: S.me, text, at: new Date().toISOString(), mentions: ms } }], t ? "Commented on " + t.item : "Posted in team chat", { noUndo: true, toast: false, notify: notes }).then(ok => { if (ok && t && S.drawer === t.id && !S.drawerDirty) openTask(t.id); });
@@ -2730,6 +2758,7 @@ function ideaToTask(i, person) {
   const vdoc = Object.assign({}, i, { status: "Voting" }); delete vdoc.id;
   if (i.status !== "Voting") commit([{ path: "ideas/" + i.id, before: before(S.ideas, i.id), after: stamp(vdoc) }], "Idea up for a vote: " + i.title, { skipGate: true, noUndo: true, toast: false });
 }
+const dmMarking = new Set();
 function markRead(ids) {
   const ch = ids.map(id => S.notify[id]).filter(n => n && !n.read).map(n => ({ path: "notify/" + n.id, before: before(S.notify, n.id), after: Object.assign(before(S.notify, n.id), { read: true }) }));
   if (ch.length) return commit(ch, "Marked read", { noUndo: true, noLog: true, toast: false }).then(ok => { if (ok === false) toast("Couldn't mark them as read. Check your connection and try again."); return ok; });
@@ -2803,6 +2832,7 @@ document.addEventListener("click", e => {
   if ((x = q("[data-flagtask],[data-flagto]")) && !x.matches("select")) { closeDrawer(); go("flags", { type: x.dataset.flagtype || "blocker", task: x.dataset.flagtask || "", to: x.dataset.flagto || "Lucia" }); return; }
   if ((x = q("[data-readn]"))) { markRead([x.dataset.readn]); if (!x.dataset.task) return; }
   if ((x = q("[data-readall]"))) { markRead(unread().map(n => n.id)); return; }
+  if ((x = q("[data-conv]"))) { S.chatWith = x.dataset.conv; render(); return; }
   if ((x = q("[data-readupd]"))) { markRead(unreadUpdates().map(n => n.id)); return; }
   if ((x = q("[data-task]")) && !S.dragMoved) { if (x.closest("#modalRoot")) closeModal(); openTask(x.dataset.task); return; }
   if ((x = q("[data-tagp]"))) { const ta = document.getElementById(x.dataset.for); if (ta) { const tag = "@" + (x.dataset.tagp === "Florencia" ? "Flor" : x.dataset.tagp) + " "; ta.value = (ta.value && !/\s$/.test(ta.value) ? ta.value + " " : ta.value) + tag; ta.focus(); } return; }
