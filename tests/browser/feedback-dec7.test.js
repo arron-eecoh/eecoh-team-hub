@@ -77,8 +77,10 @@ const srv = http.createServer((req, res) => {
   ok(badge === "1", "the Messages tab shows 1, not 3 (shows " + badge + ")");
   await pg.evaluate(() => go("messages")); await pg.waitForTimeout(200);
   ok(/Hub updates/i.test(await text(pg)), "Messages has its own Hub updates list");
-  await pg.click("[data-readupd]"); await pg.waitForTimeout(300);
+  await pg.click('[data-ikind="updates"]'); await pg.waitForTimeout(200);
+  await pg.click("[data-readall]"); await pg.waitForTimeout(300);
   ok(await pg.evaluate(() => unreadUpdates().length === 0 && unread().length === 1), "Mark read on Hub updates clears only those");
+  await pg.click('[data-ikind="all"]'); await pg.waitForTimeout(200);
   await pg.evaluate(() => { window.__FAIL = true; }); await pg.click("[data-readall]"); await pg.waitForTimeout(400);
   ok(await pg.evaluate(() => /Couldn.t mark them as read/.test(document.body.innerText)), "if marking as read fails, it says so instead of failing silently");
   await pg.evaluate(() => { window.__FAIL = false; }); await pg.click("[data-readall]"); await pg.waitForTimeout(400);

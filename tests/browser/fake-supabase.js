@@ -13,7 +13,7 @@
       upsert(p) { op = "upsert"; payload = p; return b; }, delete() { op = "delete"; return b; },
       then(res, rej) {
         if (op !== "select" && window.__FAIL) return Promise.resolve({ error: { message: "network down" } }).then(res, rej);
-        if (op === "upsert") { const i = rows.findIndex(r => r.col === payload.col && r.id === payload.id); const nr = Object.assign({}, payload); if (i >= 0) rows[i] = nr; else rows.push(nr); window.__WRITES = (window.__WRITES || []).concat([JSON.parse(JSON.stringify(nr))]); chans.forEach(c => c.emit({ eventType: "UPDATE", new: nr })); return Promise.resolve({ error: null }).then(res, rej); }
+        if (op === "upsert") { window.__UPSERTS = (window.__UPSERTS || 0) + 1; (Array.isArray(payload) ? payload : [payload]).forEach(pl => { const i = rows.findIndex(r => r.col === pl.col && r.id === pl.id); const nr = Object.assign({}, pl); if (i >= 0) rows[i] = nr; else rows.push(nr); window.__WRITES = (window.__WRITES || []).concat([JSON.parse(JSON.stringify(nr))]); chans.forEach(c => c.emit({ eventType: "UPDATE", new: nr })); }); return Promise.resolve({ error: null }).then(res, rej); }
         if (op === "delete") { let out = rows.filter(r => f.every(fn => fn(r))); out.forEach(r => rows.splice(rows.indexOf(r), 1)); return Promise.resolve({ error: null }).then(res, rej); }
         let out = rows.filter(r => f.every(fn => fn(r)));
         if (rng) out = out.slice(rng[0], rng[1] + 1); if (lim != null) out = out.slice(0, lim);

@@ -281,7 +281,17 @@
   window.addEventListener("online", wake);
   const startLive = () => { if (!started) { started = true; connect(); } };
 
-  const db = { collection: c => makeQuery(c, {}), doc: p => docRef(p) };
+  /* several documents in one request (e.g. Mark all read): local state and listeners update once, one upsert to the server */
+  async function setMany(items) {
+    /* one row per doc: Postgres refuses an upsert that touches the same row twice */
+    const seen = new Map(); items.forEach(it => seen.set(it.path, it)); items = [...seen.values()];
+    const olds = items.map(({ path }) => { const { col, id } = split(path); return { col, id, had: rows.has(K(col, id)), old: rows.get(K(col, id)) }; });
+    const payload = items.map(({ path, data }) => { const { col, id } = split(path), clean = JSON.parse(JSON.stringify(data)); rows.set(K(col, id), clean); return { col, id, data: clean }; });
+    const cols = [...new Set(payload.map(x => x.col))]; cols.forEach(notifyCol);
+    const { error } = await sb.from("docs").upsert(payload);
+    if (error) { olds.forEach(o => { if (o.had) rows.set(K(o.col, o.id), o.old); else rows.delete(K(o.col, o.id)); }); cols.forEach(notifyCol); throw err(error.code === "42501" ? "invalid_argument" : "unavailable", error.message); }
+  }
+  const db = { collection: c => makeQuery(c, {}), doc: p => docRef(p), setMany };
 
   /* ---------- who is signed in ---------- */
   const user = {
