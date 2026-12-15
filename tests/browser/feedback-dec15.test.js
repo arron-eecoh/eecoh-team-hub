@@ -105,16 +105,35 @@ const srv = http.createServer((req, res) => {
   await pg.selectOption("#tOwner", "Lucia"); await pg.fill("#tItem", "Not followed"); await pg.click('#taskForm [type=submit]'); await pg.waitForTimeout(400);
   ok(await pg.evaluate(() => { const t = tasks().find(x => x.item === "Not followed"); return t && !(t.watchers || []).length; }), "leaving it unticked doesn't follow (so creating many tasks doesn't flood you)");
 
+  /* 5b. Followers field: anyone adds anyone, on their own task too */
+  await pg.evaluate(() => openTask("b")); await pg.waitForTimeout(200);
+  const chips = await pg.evaluate(() => [...document.querySelectorAll("#tFolBox [data-person]")].filter(x => !x.hidden).map(x => x.dataset.person));
+  ok(JSON.stringify(chips.sort()) === JSON.stringify(["Arron", "Jo", "Lucia", "Luciana"]), "on her own task Flor can pick followers (" + chips.join(", ") + ")");
+  await pg.click('[data-addwatch="b"][data-p="Luciana"]'); await pg.waitForTimeout(300);
+  ok(await pg.evaluate(() => JSON.stringify(task("b").watchers) === '["Luciana"]' && Object.keys(S.requests).length === 0), "adding Luciana saves right away, no approval");
+  ok(await pg.evaluate(() => Object.values(S.notify).some(n => n.to === "Luciana" && n.type === "update" && /Florencia added you as a follower of "Flor's own task"/.test(n.text))), "Luciana is told she was added");
+  ok(await pg.evaluate(() => document.querySelector('[data-addwatch="b"][data-p="Luciana"]').classList.contains("on")), "her chip shows as on");
+  await pg.click('[data-addwatch="b"][data-p="Luciana"]'); await pg.waitForTimeout(300);
+  ok(await pg.evaluate(() => !(task("b").watchers || []).length), "clicking again removes her");
+  await pg.evaluate(() => closeDrawer());
+  await pg.evaluate(() => openTask(null)); await pg.waitForTimeout(150);
+  await pg.fill("#tItem", "My task, Luciana follows"); await pg.check('#tFolBox input[value="Luciana"]'); await pg.click('#taskForm [type=submit]'); await pg.waitForTimeout(400);
+  ok(await pg.evaluate(() => { const t = tasks().find(x => x.item === "My task, Luciana follows"); return t && t.owner === "Florencia" && JSON.stringify(t.watchers) === '["Luciana"]'; }), "a new task of her own can have Luciana as follower");
+  await pg.evaluate(() => openTask(null)); await pg.waitForTimeout(150);
+  await pg.selectOption("#tOwner", "Lucia"); await pg.waitForTimeout(50);
+  ok(await pg.evaluate(() => document.querySelector('#tFolBox [data-person="Lucia"]').hidden), "the owner isn't offered as a follower");
+  await pg.evaluate(() => closeDrawer());
+
   /* 6. spreadsheet import: one choice for all, or tick some */
   await pg.evaluate(() => go("list")); await pg.waitForTimeout(150);
   await pg.click("[data-import]"); await pg.waitForTimeout(150);
-  await pg.fill("#impText", ["Task\tOwner", "Order towels\tLucia", "Print waivers\tLuciana", "Pack the van\tArron"].join("\n")); await pg.dispatchEvent("#impText", "input"); await pg.waitForTimeout(150);
+  await pg.fill("#impText", ["Task\tOwner\tFollowers", "Order towels\tLucia\t", "Print waivers\tLuciana\tJo / Lufi / Nobody", "Pack the van\tArron\tLucia and Jo"].join("\n")); await pg.dispatchEvent("#impText", "input"); await pg.waitForTimeout(150);
   ok(await pg.evaluate(() => document.querySelectorAll("[data-impfol]").length === 3 && !!document.querySelector("[data-impfolall]")), "the import preview has one Follow all box plus one per row, no question per task");
   await pg.check("[data-impfolall]"); await pg.waitForTimeout(50); await pg.uncheck('[data-impfol="3"]'); await pg.waitForTimeout(50);
   ok(await pg.evaluate(() => !document.querySelector("[data-impfolall]").checked), "unticking one row clears Follow all");
   await pg.click("[data-impgo]"); await pg.waitForTimeout(400);
   const imp = await pg.evaluate(() => ["Order towels", "Print waivers", "Pack the van"].map(n => (tasks().find(t => t.item === n) || {}).watchers || []));
-  ok(JSON.stringify(imp) === JSON.stringify([["Florencia"], [], ["Florencia"]]), "Flor follows only the ticked rows (" + JSON.stringify(imp) + ")");
+  ok(JSON.stringify(imp) === JSON.stringify([["Florencia"], ["Jo"], ["Florencia", "Lucia", "Jo"]]), "Flor follows only the ticked rows, plus the Followers column (owner left out, unknown names skipped) (" + JSON.stringify(imp) + ")");
   ok(pg.errs.length === 0, "no page errors (Flor)" + (pg.errs.length ? ": " + pg.errs[0] : ""));
   await pg.close();
 

@@ -357,6 +357,10 @@ body:has(#modalRoot:not(:empty)) .toast { bottom: auto; top: calc(12px + env(saf
 .av-Claude, .av-Hub { background: var(--p-none); }
 .cmt .who { font-size: 12.5px; } .cmt .who b { margin-right: 6px; } .cmt .who span { color: var(--muted); font-family: var(--mono); font-size: 11px; }
 .cmt .txt { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 2px; }
+.wchips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.wchips .wchip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); background: var(--surface); border-radius: 99px; padding: 4px 11px; min-height: 32px; font-size: 13px; cursor: pointer; }
+.wchips .wchip.on, .wchips label.wchip:has(input:checked) { background: var(--accent-s, var(--surface2)); border-color: var(--accent); color: var(--accent); }
+.wchips [hidden] { display: none; }
 a.ulink { color: var(--accent); text-decoration: underline; overflow-wrap: anywhere; }
 .notelinks { display: flex; flex-wrap: wrap; gap: 6px 10px; font-size: 13px; margin-top: -4px; }
 .notelinks a { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2061,10 +2065,10 @@ function parkToTask(i, person) {
 }
 
 /* ===================== import tasks from a spreadsheet ===================== */
-const IMP_COLS = ["Task", "Owner", "Priority", "Start", "End", "Hours", "Client", "Group", "Notes", "Waits on"];
+const IMP_COLS = ["Task", "Owner", "Priority", "Start", "End", "Hours", "Client", "Group", "Notes", "Waits on", "Followers"];
 const IMP_ALIAS = { task: "Task", item: "Task", name: "Task", tarea: "Task", owner: "Owner", who: "Owner", responsable: "Owner", priority: "Priority", prio: "Priority", prioridad: "Priority",
   start: "Start", "start date": "Start", inicio: "Start", end: "End", "end date": "End", due: "End", "due date": "End", fin: "End", hours: "Hours", hrs: "Hours", horas: "Hours",
-  client: "Client", project: "Client", cliente: "Client", proyecto: "Client", group: "Group", grupo: "Group", notes: "Notes", description: "Notes", notas: "Notes", descripcion: "Notes", "waits on": "Waits on", "depends on": "Waits on", dep: "Waits on" };
+  client: "Client", project: "Client", cliente: "Client", proyecto: "Client", group: "Group", grupo: "Group", notes: "Notes", description: "Notes", notas: "Notes", descripcion: "Notes", "waits on": "Waits on", "depends on": "Waits on", dep: "Waits on", followers: "Followers", follower: "Followers", seguidores: "Followers", watchers: "Followers" };
 const IMP_PEOPLE = { flor: "Florencia", florencia: "Florencia", lu: "Lucia", lucia: "Lucia", "lucía": "Lucia", luciana: "Luciana", lufi: "Luciana", arron: "Arron", jo: "Jo", joanna: "Jo", "to assign": "To assign", "": "" };
 /* split pasted text (tabs from Google Sheets or Excel) or a CSV file into rows of cells */
 function impSplit(text) {
@@ -2118,7 +2122,9 @@ function impParse(text) {
     let start = s.d || "", end = e.d || ""; if (start && !end) end = start; if (end && !start) start = end; if (start && end && end < start) { prob.push("end is before start"); }
     let hrs = g("Hours") === "" ? 1 : +String(g("Hours")).replace(",", "."); if (!(hrs >= 0) || hrs > 200) { prob.push('hours "' + g("Hours") + '" not a number'); hrs = 1; }
     const c = impClient(g("Client")); if (!c.ok) prob.push('unknown client or project "' + g("Client") + '" (add it with the Projects button first)');
-    const t = { item, owner: owner || "To assign", status: "Not started", prio, start, end, hrs, client: c.id || "", group: g("Group"), notes: g("Notes"), depName: g("Waits on"), _row: i + 1 + (head ? 1 : 0), prob, warn };
+    const followers = [];
+    g("Followers").split(/[,;\/&+]|\s+(?:and|y)\s+/i).map(x => x.trim()).filter(Boolean).forEach(x => { const p = IMP_PEOPLE[x.toLowerCase()]; if (!p || p === "To assign") warn.push('follower "' + x + '" not recognised, skipped'); else if (p !== (owner || "") && !followers.includes(p)) followers.push(p); });
+    const t = { item, owner: owner || "To assign", status: "Not started", prio, start, end, hrs, client: c.id || "", group: g("Group"), notes: g("Notes"), depName: g("Waits on"), followers, _row: i + 1 + (head ? 1 : 0), prob, warn };
     if (item) names.set(item.toLowerCase(), t);
     return t;
   });
@@ -2153,8 +2159,8 @@ function impPreview(text) {
   if (!res.items.length) { el.innerHTML = ""; return; }
   el.innerHTML = '<p class="small" style="margin:0 0 6px">' + good.length + " ready" + (bad ? ', <span style="color:var(--bad)">' + bad + " with problems (they won't be added)</span>" : "") + (res.head ? "" : '. <span class="muted">No header row found, so columns are read in the template order.</span>') + "</p>" +
     '<p class="small muted" style="margin:0 0 6px">Follow a task to get its comments, status changes and when it closes. Tick the ones you want, or all of them at once. Optional.</p>' +
-    '<div class="lwrap" style="max-height:260px;overflow:auto"><table class="htable small" style="min-width:600px"><thead><tr><th><label class="tg" style="white-space:nowrap"><input type="checkbox" data-impfolall' + (good.length && good.every(t => S.imp.fol.has(t._row)) ? " checked" : "") + ' aria-label="Follow all"> Follow</label></th><th>Row</th><th>Task</th><th>Owner</th><th>Priority</th><th>Dates</th><th>Hours</th><th>Project</th><th></th></tr></thead><tbody>' +
-    res.items.map(t => '<tr' + (t.prob.length ? ' style="opacity:.75"' : "") + "><td>" + (t.prob.length ? "" : '<input type="checkbox" data-impfol="' + t._row + '"' + (S.imp.fol.has(t._row) ? " checked" : "") + ' aria-label="Follow ' + esc(t.item || "row " + t._row) + '">') + "</td><td>" + t._row + "</td><td>" + esc(t.item || "—") + "</td><td>" + esc(t.owner) + "</td><td>" + esc(t.prio) + "</td><td>" + (t.start ? esc(fmt(t.start) + (t.end !== t.start ? " – " + fmt(t.end) : "")) : '<span class="muted">none</span>') + "</td><td>" + esc(t.hrs) + "</td><td>" + esc(t.client ? clientName(t.client) : "—") + "</td><td>" +
+    '<div class="lwrap" style="max-height:260px;overflow:auto"><table class="htable small" style="min-width:600px"><thead><tr><th><label class="tg" style="white-space:nowrap"><input type="checkbox" data-impfolall' + (good.length && good.every(t => S.imp.fol.has(t._row)) ? " checked" : "") + ' aria-label="Follow all"> Follow</label></th><th>Row</th><th>Task</th><th>Owner</th><th>Priority</th><th>Dates</th><th>Hours</th><th>Project</th><th>Followers</th><th></th></tr></thead><tbody>' +
+    res.items.map(t => '<tr' + (t.prob.length ? ' style="opacity:.75"' : "") + "><td>" + (t.prob.length ? "" : '<input type="checkbox" data-impfol="' + t._row + '"' + (S.imp.fol.has(t._row) ? " checked" : "") + ' aria-label="Follow ' + esc(t.item || "row " + t._row) + '">') + "</td><td>" + t._row + "</td><td>" + esc(t.item || "—") + "</td><td>" + esc(t.owner) + "</td><td>" + esc(t.prio) + "</td><td>" + (t.start ? esc(fmt(t.start) + (t.end !== t.start ? " – " + fmt(t.end) : "")) : '<span class="muted">none</span>') + "</td><td>" + esc(t.hrs) + "</td><td>" + esc(t.client ? clientName(t.client) : "—") + "</td><td>" + esc((t.followers || []).map(p => p === "Florencia" ? "Flor" : p).join(", ") || "—") + "</td><td>" +
       t.prob.map(p => '<div style="color:var(--bad)">' + esc(p) + "</div>").join("") + t.warn.map(w => '<div class="muted">' + esc(w) + "</div>").join("") + "</td></tr>").join("") +
     "</tbody></table></div>";
 }
@@ -2164,9 +2170,11 @@ function doImport() {
   let order = tasks().reduce((m, x) => Math.max(m, x.order || 0), 0);
   good.forEach(t => { t._id = uid("t"); });
   const fol = S.imp.fol || new Set();
-  const ch = good.map(t => ({ path: "tasks/" + t._id, before: null, after: stamp(Object.assign({ item: t.item, owner: t.owner, status: "Not started", prio: t.prio, start: t.start, end: t.end, hrs: t.hrs, dep: t.depRef && t.depRef._id ? t.depRef._id : (t.dep || ""), notes: t.notes, group: t.group, project: "", client: t.client, parent: "", order: ++order }, fol.has(t._row) && t.owner !== S.me ? { watchers: [S.me] } : {})) }));
+  const watchersOf = t => [...new Set((fol.has(t._row) && t.owner !== S.me ? [S.me] : []).concat(t.followers || []))].filter(p => p !== t.owner);
+  const ch = good.map(t => { const w = watchersOf(t); return { path: "tasks/" + t._id, before: null, after: stamp(Object.assign({ item: t.item, owner: t.owner, status: "Not started", prio: t.prio, start: t.start, end: t.end, hrs: t.hrs, dep: t.depRef && t.depRef._id ? t.depRef._id : (t.dep || ""), notes: t.notes, group: t.group, project: "", client: t.client, parent: "", order: ++order }, w.length ? { watchers: w } : {})) }; });
+  const added = []; good.forEach(t => watchersOf(t).forEach(p => { if (p !== S.me) added.push({ to: p, type: "update", taskId: t._id, text: S.me + ' added you as a follower of "' + t.item + '"' }); }));
   closeModal();
-  commit(ch, "Added " + ch.length + " task" + (ch.length === 1 ? "" : "s") + " from a spreadsheet", { details: [...new Set(good.map(t => t.owner))].join(", ") });
+  commit(ch, "Added " + ch.length + " task" + (ch.length === 1 ? "" : "s") + " from a spreadsheet", { details: [...new Set(good.map(t => t.owner))].join(", "), notify: added });
 }
 
 function vIdeas() {
@@ -2380,8 +2388,12 @@ function openTask(id, preset) {
       (b ? '<p class="small" style="margin:0">Waits on <button class="btn ghost sm" type="button" data-task="' + b.id + '">' + esc(b.item) + "</button> " + ownerPill(b.owner) + ' <span class="pill st-late">Open, due ' + fmt(b.end) + "</span></p>" : "") +
       (!isNew && seqIssue(t) ? '<div class="notice small" style="padding:8px 12px">Out of sequence: this starts ' + fmt(t.start) + " but the task before it isn't due until " + fmt(b.end) + '. <button class="btn sm" type="button" data-moveday="' + t.id + '" data-day="' + addWork(b.end, 1) + '">Start it ' + fmt(addWork(b.end, 1)) + "</button></div>" : "") +
       (deps.length ? '<p class="small" style="margin:0">' + deps.map(d => esc(d.owner)).filter((v, i, a) => a.indexOf(v) === i).join(", ") + " " + (deps.length > 1 ? "are" : "is") + " waiting on this for " + deps.length + " task" + (deps.length > 1 ? "s" : "") + ". Moving the due date later pushes them too.</p>" : "") +
-      '<div class="row"><button class="btn pri" type="submit">' + (isNew ? "Add" : "Save changes") + "</button>" + (!isNew ? '<button class="btn danger" type="button" data-del="' + t.id + '">' + (S.confirmDel === t.id ? "Click again to delete" : "Delete") + "</button>" : "") + "</div>" +
+      '<div class="f"><span>Followers <span class="muted small">(get its comments, status changes and when it closes)</span></span><div class="wchips" id="tFolBox">' +
+        PEOPLE_ORDER.filter(p => p !== S.me).map(p => { const on = (t.watchers || []).includes(p), hide = p === t.owner ? " hidden" : "";
+          return isNew ? '<label class="tg wchip' + '" data-person="' + esc(p) + '"' + hide + '><input type="checkbox" name="tFol" value="' + esc(p) + '"> ' + esc(p === "Florencia" ? "Flor" : p) + "</label>"
+            : '<button type="button" class="wchip' + (on ? " on" : "") + '" data-addwatch="' + t.id + '" data-p="' + esc(p) + '" data-person="' + esc(p) + '" aria-pressed="' + on + '"' + hide + ">" + (on ? "✓ " : "+ ") + esc(p === "Florencia" ? "Flor" : p) + "</button>"; }).join("") + "</div></div>" +
       (isNew ? '<label class="tg small" id="tWatchWrap"' + (t.owner === S.me ? " hidden" : "") + '><input type="checkbox" id="tWatch"> Follow this task: get its comments, status changes and when it closes</label>' : "") +
+      '<div class="row"><button class="btn pri" type="submit">' + (isNew ? "Add" : "Save changes") + "</button>" + (!isNew ? '<button class="btn danger" type="button" data-del="' + t.id + '">' + (S.confirmDel === t.id ? "Click again to delete" : "Delete") + "</button>" : "") + "</div>" +
       (!isNew && t.updatedAt ? '<p class="small muted" style="margin:0">Last changed ' + esc(t.updatedAt) + " by " + esc(t.updatedBy || "") + "</p>" : "") +
     "</form></div><div class=\"dside\">" +
     (!isNew && !t.parent ? '<div class="dsec"><h3>Subtasks ' + (ks.length ? ks.filter(isDone).length + "/" + ks.length : "") + "</h3>" + ks.map(k => '<div class="subrow"><button class="tick' + (isDone(k) ? " on" : "") + '" type="button" data-tick="' + k.id + '" aria-label="' + (isDone(k) ? "Reopen " : "Close ") + esc(k.item) + '">✓</button><button class="tlink" type="button" data-task="' + k.id + '">' + esc(k.item) + "</button>" + ownerPill(k.owner) + "</div>").join("") +
@@ -2390,7 +2402,7 @@ function openTask(id, preset) {
       '<div style="margin-top:10px">' + composer(t.id, "Comment on this task. @tag someone to email them.") + "</div></div>" : "") +
     "</div></div></aside>";
   const ow = document.getElementById("tOwner"), ww = document.getElementById("tWatchWrap");
-  if (ow && ww) ow.addEventListener("change", () => { ww.hidden = ow.value === S.me; });
+  if (ow) ow.addEventListener("change", () => { if (ww) ww.hidden = ow.value === S.me; document.querySelectorAll("#tFolBox [data-person]").forEach(el => { el.hidden = el.dataset.person === ow.value; }); });
   const tf = document.getElementById("taskForm");
   const readTask = () => {
     const g = k => document.getElementById(k).value;
@@ -2427,8 +2439,11 @@ function openTask(id, preset) {
     if (isNew) {
       const nid = uid("t"), order = tasks().reduce((m, x) => Math.max(m, x.order || 0), 0) + 1;
       const par = t.parent, wb = document.getElementById("tWatch"), follow = !!(wb && wb.checked && patch.owner !== S.me);
+      const others = [...document.querySelectorAll('#tFolBox input[name=tFol]:checked')].map(x => x.value).filter(p => p !== patch.owner);
+      const watchers = (follow ? [S.me] : []).concat(others);
       if (par) openTask(par); else closeDrawer();
-      commit([{ path: "tasks/" + nid, before: null, after: stamp(Object.assign({ project: t.project || "", parent: par || "" }, patch, { order }, follow ? { watchers: [S.me] } : {})) }], "Added " + (par ? "subtask" : "task") + ": " + patch.item)
+      commit([{ path: "tasks/" + nid, before: null, after: stamp(Object.assign({ project: t.project || "", parent: par || "" }, patch, { order }, watchers.length ? { watchers } : {})) }], "Added " + (par ? "subtask" : "task") + ": " + patch.item,
+        { notify: others.map(p => ({ to: p, type: "update", taskId: nid, text: S.me + ' added you as a follower of "' + patch.item + '"' })) })
         .then(ok => { if (ok === false && !par) { S.drawerDraft = { id: "new", raw }; openTask(null, Object.assign({}, t)); toast("Couldn't save. Your task is still here, try again."); } });
       return;
     }
@@ -2458,6 +2473,13 @@ function refreshDrawer() {
   const dr = document.querySelector("#drawerRoot .drawer"), dy = dr ? dr.scrollTop : 0;
   openTask(S.drawer);
   const dr2 = document.querySelector("#drawerRoot .drawer"); if (dr2 && dy) dr2.scrollTop = dy;
+}
+function toggleFollower(id, p, btn) {
+  const t = task(id); if (!t || !PEOPLE_ORDER.includes(p)) return;
+  const w = t.watchers || [], on = !w.includes(p), next = on ? w.concat(p) : w.filter(x => x !== p), who = p === "Florencia" ? "Flor" : p;
+  commit([changeTask(id, { watchers: next })], (on ? "Added " + who + " as a follower of " : "Removed " + who + " as a follower of ") + t.item,
+    { skipGate: true, noUndo: true, noLog: true, noNotify: true, notify: on && p !== S.me ? [{ to: p, type: "update", taskId: id, text: S.me + ' added you as a follower of "' + t.item + '"' }] : [] })
+    .then(() => { if (S.drawer !== id) return; if (!S.drawerDirty) openTask(id); else if (btn) { btn.classList.toggle("on", on); btn.setAttribute("aria-pressed", on); btn.textContent = (on ? "✓ " : "+ ") + who; } });
 }
 function toggleWatch(id) {
   const t = task(id); if (!t) return;
@@ -3031,6 +3053,7 @@ document.addEventListener("click", e => {
   if ((x = q("[data-conv]"))) { S.chatWith = x.dataset.conv; S.msgMode = "chat"; render(); return; }
   if ((x = q("[data-mcomments]"))) { S.msgMode = "comments"; render(); return; }
   if ((x = q("[data-watch]"))) { toggleWatch(x.dataset.watch); return; }
+  if ((x = q("[data-addwatch]"))) { toggleFollower(x.dataset.addwatch, x.dataset.p, x); return; }
   if ((x = q("[data-dsize]"))) { S.drawerWide = S.drawerWide === false; try { localStorage.setItem("hub-dwide", S.drawerWide ? "1" : "0"); } catch (e) {} const keep = S.drawer; if (keep && keep !== "new" && !S.drawerDirty) openTask(keep); else { const d = document.querySelector("#drawerRoot .drawer"); if (d) { d.classList.toggle("wide", S.drawerWide); x.textContent = S.drawerWide ? "Smaller panel" : "Full screen"; } } return; }
   if ((x = q("[data-readupd]"))) { markRead(unreadUpdates().map(n => n.id)); return; }
   if ((x = q("[data-task]")) && !S.dragMoved) { if (x.closest("#modalRoot")) closeModal(); openTask(x.dataset.task); return; }
