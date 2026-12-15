@@ -233,11 +233,34 @@ label.f input::-webkit-date-and-time-value { text-align: left; min-height: 1.3em
 .lrow:first-child { border-top: 0; }
 @media (max-width: 600px) { .lrow { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
 
+/* bell */
+.bellwrap { position: relative; display: inline-flex; }
+.bell { position: relative; padding: 4px 8px; }
+.bellnum { position: absolute; top: -4px; right: -6px; background: var(--bad); color: #fff; border-radius: 99px; padding: 0 5px; font: 600 11px var(--mono); line-height: 17px; min-width: 17px; text-align: center; }
+.bellpanel { position: absolute; right: 0; top: calc(100% + 8px); width: min(420px, calc(100vw - 24px)); max-height: min(70vh, 560px); overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); z-index: 19; }
+.bphead { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--surface); }
+.bprow { display: grid; grid-template-columns: 10px minmax(0, 1fr); gap: 8px; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 10px 12px; font: inherit; color: inherit; cursor: pointer; }
+.bprow:hover, .bprow:focus-visible { background: var(--surface2); }
+.bprow .bd { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-top: 6px; }
+.bprow.read .bd { background: transparent; }
+.bprow.read { color: var(--muted); }
+.bprow .bt { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.bpfoot { padding: 8px 12px; display: flex; justify-content: flex-end; }
+@media (max-width: 560px) { .bellpanel { position: fixed; left: 12px; right: 12px; top: 64px; width: auto; } }
 /* drawer */
 .scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 20; }
 .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(480px, 100%); background: var(--surface); z-index: 21; border-left: 1px solid var(--line); box-shadow: -10px 0 30px rgba(0,0,0,.15); overflow-y: auto;
   padding: calc(16px + env(safe-area-inset-top, 0px)) max(18px, env(safe-area-inset-right, 0px)) calc(24px + env(safe-area-inset-bottom, 0px)) 18px; }
 .drawer h2 { font-size: 20px; margin: 4px 0 12px; }
+@media (min-width: 900px) {
+  .drawer.wide { width: min(1200px, calc(100vw - 40px)); padding-left: 28px; padding-right: 28px; }
+  .drawer.wide .dbody { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+  .drawer.wide .dside > .dsec:first-child { margin-top: 0; }
+  .drawer.wide #tNotes { min-height: 220px; }
+  .drawer.wide .thread { max-height: none; }
+}
+.dsize { display: none; }
+@media (min-width: 900px) { .dsize { display: inline-flex; } }
 .dact { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0; padding: 10px; background: var(--surface2); border-radius: 10px; border: 1px solid var(--line); }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); background: var(--ink); color: var(--bg); padding: 8px 8px 8px 14px; border-radius: 10px; z-index: 30; font-size: 13.5px; display: flex; gap: 10px; align-items: center; max-width: calc(100% - 32px); box-shadow: var(--shadow); }
 .toast button { background: none; border: 1px solid currentColor; color: inherit; border-radius: 7px; padding: 4px 9px; font-size: 12.5px; font-weight: 600; }
@@ -334,6 +357,9 @@ body:has(#modalRoot:not(:empty)) .toast { bottom: auto; top: calc(12px + env(saf
 .av-Claude, .av-Hub { background: var(--p-none); }
 .cmt .who { font-size: 12.5px; } .cmt .who b { margin-right: 6px; } .cmt .who span { color: var(--muted); font-family: var(--mono); font-size: 11px; }
 .cmt .txt { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 2px; }
+a.ulink { color: var(--accent); text-decoration: underline; overflow-wrap: anywhere; }
+.notelinks { display: flex; flex-wrap: wrap; gap: 6px 10px; font-size: 13px; margin-top: -4px; }
+.notelinks a { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mention { color: var(--accent); font-weight: 600; }
 .composer { display: grid; gap: 6px; }
 .composer textarea { background: var(--surface2); border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; min-height: 64px; resize: vertical; width: 100%; font-size: 14px; }
@@ -346,6 +372,9 @@ body:has(#modalRoot:not(:empty)) .toast { bottom: auto; top: calc(12px + env(saf
 .convs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; min-width: 0; }
 .convs button { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); border-radius: 99px; padding: 5px 12px; min-height: 34px; font-size: 13px; max-width: 100%; }
 .convs button.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.mtabs { display: grid; gap: 2px; margin-bottom: 8px; }
+.mtabs .convs { align-items: center; margin-bottom: 6px; }
+.mlab { font: 600 11px var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); min-width: 52px; }
 .convs .dmn { background: var(--bad); color: #fff; border-radius: 99px; padding: 0 6px; font: 600 11px var(--mono); line-height: 17px; }
 .nrow { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; gap: 10px; padding: 10px 16px; border-top: 1px solid var(--line); align-items: start; }
 .nrow:first-child { border-top: 0; }
@@ -498,6 +527,7 @@ tr.gone td { text-decoration: line-through; color: var(--muted); }
       <button class="btn pri" type="button" data-newtask>+ New task</button>
       <button class="btn sm ghost" type="button" data-projects>Projects</button>
       <button class="btn sm ghost colbtn" type="button" data-colors aria-label="Colours"><span class="dots" aria-hidden="true"><i class="b-Florencia"></i><i class="b-Lucia"></i><i class="b-Luciana"></i></span><span class="lbl">Colours</span></button>
+      <span class="bellwrap"><button class="btn sm ghost bell" id="bellBtn" type="button" data-bell aria-label="Notifications" aria-expanded="false" aria-haspopup="dialog"><svg viewBox="0 0 16 16" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7a4 4 0 0 1 8 0c0 3 1.2 4.2 1.5 4.5h-11C2.8 11.2 4 10 4 7z"/><path d="M6.5 13.5a1.6 1.6 0 0 0 3 0"/></svg><span class="bellnum num" id="bellN" hidden></span></button><div id="bellRoot"></div></span>
       <span class="viewer"><span id="meName"></span><select id="meSel" hidden><option>Arron</option><option>Lucia</option><option value="Florencia">Flor</option><option>Luciana</option><option>Jo</option></select><button class="btn sm" type="button" onclick="HUB_SIGNOUT()">Sign out</button></span>
     </div>
     <nav class="tabs" id="tabs" role="tablist" aria-label="Views"></nav>
@@ -546,7 +576,7 @@ const S = { tasks: {}, ideas: {}, flags: {}, people: {}, dates: {}, comments: {}
   f: { owner: "All", client: "All", group: "All", q: "", hideDone: true },
   list: { status: "open", due: "", sort: "end", sel: new Set() },
   sched: "gantt", dayW: 46, collapsed: {}, cal: null, calSel: null, calHidden: {}, calTasks: true,
-  hoursMonth: null, hoursPerson: "All", undo: null, autoBackup: false, backupState: "idle", backupMsg: "", restorePreview: null, openRebalance: null, peers: [], room: null, requests: {}, milestones: {}, feedback: {}, fbf: "new", fbSort: (() => { try { return localStorage.getItem("hub-fbsort") || "date"; } catch (e) { return "date"; } })(), dash: "hours", dashP: "week", gby: "group", calMs: true, colors: {}, colorBy: "person", crit: false };
+  hoursMonth: null, hoursPerson: "All", undo: null, autoBackup: false, backupState: "idle", backupMsg: "", restorePreview: null, openRebalance: null, peers: [], room: null, requests: {}, milestones: {}, feedback: {}, fbf: "new", fbSort: (() => { try { return localStorage.getItem("hub-fbsort") || "date"; } catch (e) { return "date"; } })(), dash: "hours", dashP: "week", gby: "group", calMs: true, colors: {}, colorBy: "person", crit: false, drawerWide: (() => { try { return localStorage.getItem("hub-dwide") !== "0"; } catch (e) { return true; } })(), bellOpen: false };
 const local = (() => { try { return JSON.parse(localStorage.getItem(LKEY) || "{}") || {}; } catch (e) { return {}; } })();
 if (local.me) S.me = local.me;
 if (local.autoBackup) S.autoBackup = true;
@@ -661,7 +691,20 @@ function parseMentions(text) {
   const out = new Set(); (text.match(/@([A-Za-z]+)/g) || []).forEach(m => { const p = MENTION[m.slice(1).toLowerCase()]; if (p) out.add(p); });
   return [...out];
 }
-const linkify = text => esc(text).replace(/@([A-Za-z]+)/g, (m, n) => MENTION[n.toLowerCase()] ? '<span class="mention">@' + esc(MENTION[n.toLowerCase()]) + "</span>" : m);
+/* text shown to people: escaped, links clickable (new tab), @names highlighted */
+const URL_RE = /\b(?:https?:\/\/|www\.)[^\s<]+/gi;
+function linkify(text) {
+  const urls = [];
+  let h = esc(text == null ? "" : String(text)).replace(URL_RE, m => {
+    let u = m, tail = "";
+    while (/[.,;:!?)\]}'"]$/.test(u) || /&(?:quot|#39|gt|lt);$/.test(u)) { const k = u.match(/&(?:quot|#39|gt|lt);$/); const cut = k ? k[0].length : 1; tail = u.slice(-cut) + tail; u = u.slice(0, -cut); }
+    if (u.endsWith("(") || !u.replace(/^(https?:\/\/|www\.)/i, "")) return m;
+    urls.push(u); return "\u0000" + (urls.length - 1) + "\u0000" + tail;
+  });
+  h = h.replace(/@([A-Za-z]+)/g, (m, n) => MENTION[n.toLowerCase()] ? '<span class="mention">@' + esc(MENTION[n.toLowerCase()]) + "</span>" : m);
+  return h.replace(/\u0000(\d+)\u0000/g, (m, i) => { const u = urls[+i], href = /^www\./i.test(u) ? "https://" + u : u; return '<a class="ulink" href="' + href + '" target="_blank" rel="noopener noreferrer">' + u + "</a>"; });
+}
+const linksIn = text => [...new Set((String(text || "").match(URL_RE) || []).map(u => u.replace(/[.,;:!?)\]}'"]+$/, "")))];
 
 /* filters shared by schedule, board and list */
 function passF(t) {
@@ -758,6 +801,21 @@ async function commit(changes, label, o) {
   if (!o.noNotify) changes.forEach(c => {
     if (c.path.startsWith("tasks/") && c.after && c.after.owner && OWNERS.includes(c.after.owner) && c.after.owner !== "To assign" && c.after.owner !== S.me && (!c.before || c.before.owner !== c.after.owner) && !isDoneObj(c.after))
       notes.push({ to: c.after.owner, type: "assign", taskId: c.path.split("/")[1], text: S.me + " gave you \"" + c.after.item + "\"" + (c.after.end ? ", due " + fmt(c.after.end, true) : "") });
+  });
+  /* followers and the owner hear about status changes, closing, reopening, reassignment, new dates and deletion */
+  if (!o.noNotify) changes.forEach(c => {
+    if (!c.path.startsWith("tasks/") || !c.before) return;
+    const id = c.path.split("/")[1], b = c.before, a = c.after, name = '"' + (b.item || (a && a.item) || "a task") + '"';
+    let what = "", skip = "";
+    if (!a) what = S.me + " deleted " + name;
+    else if (isDoneObj(a) && !isDoneObj(b)) what = S.me + " closed " + name;
+    else if (!isDoneObj(a) && isDoneObj(b)) what = S.me + " reopened " + name;
+    else if ((a.status || "") !== (b.status || "")) what = S.me + " changed " + name + " to " + a.status;
+    else if ((a.owner || "") !== (b.owner || "")) { what = S.me + " reassigned " + name + " from " + b.owner + " to " + a.owner; skip = a.owner; }
+    else if ((a.start || "") !== (b.start || "") || (a.end || "") !== (b.end || "")) what = S.me + " moved " + name + " to " + rangeTxt(a);
+    if (!what) return;
+    const who = new Set([].concat(b.watchers || [], (a && a.watchers) || [], [b.owner]));
+    who.forEach(p => { if (p && p !== S.me && p !== skip && PEOPLE_ORDER.includes(p)) notes.push({ to: p, type: "update", taskId: a ? id : "", text: what }); });
   });
   /* record every date change as a note on the task: who, when, old and new dates */
   const dateNotes = [];
@@ -1489,12 +1547,13 @@ const myInbox = () => Object.values(S.notify).filter(n => n.to === S.me).sort((a
 /* Hub updates (feedback replies and the like) sit in their own list and don't count in the red badge */
 const isUpdate = n => n.type === "feedback";
 /* inbox types, for the chips in Messages; "Important" is everything except Hub updates */
-const INBOX_KINDS = [["all", "Important", n => !isUpdate(n)], ["tasks", "Tasks", n => n.type === "assign"], ["mentions", "Mentions", n => n.type === "mention" || n.type === "comment"], ["approvals", "Approvals", n => n.type === "approval" || n.type === "decision"], ["flags", "Flags & nudges", n => n.type === "flag" || n.type === "nudge"], ["updates", "Hub updates", isUpdate]];
+const INBOX_KINDS = [["all", "Important", n => !isUpdate(n)], ["mentions", "Mentions", n => n.type === "mention"], ["comments", "Comments", n => n.type === "comment"], ["tasks", "Tasks", n => n.type === "assign" || n.type === "update"], ["approvals", "Approvals", n => n.type === "approval" || n.type === "decision"], ["flags", "Flags & nudges", n => n.type === "flag" || n.type === "nudge"], ["updates", "Hub updates", isUpdate]];
 const inboxKind = () => INBOX_KINDS.find(k => k[0] === S.inboxKind) || INBOX_KINDS[0];
 const skillsOf = i => String((i && i.skill) || "").split(",").map(x => x.trim()).filter(Boolean);
 const skillPills = i => { const l = skillsOf(i); return l.length ? l.map(ownerPill).join(" ") : ownerPill("To assign"); };
 /* one-on-one messages ("dm") don't count in the badge or the inbox either: they show next to the person in Messages */
 const isDm = n => n.type === "dm";
+const NOTICE_LABEL = { assign: "New task", update: "Task update", mention: "Mentioned you", nudge: "Nudge", flag: "Flag", comment: "Comment", approval: "Needs your review", decision: "Decision", feedback: "Hub feedback", dm: "Message" };
 const unreadDm = p => myInbox().filter(n => !n.read && isDm(n) && n.from === p);
 const unread = () => myInbox().filter(n => !n.read && !isUpdate(n) && !isDm(n));
 const unreadUpdates = () => myInbox().filter(n => !n.read && isUpdate(n));
@@ -1894,26 +1953,36 @@ function vList() {
 
 function nHTML(n) {
   const t = n.taskId && task(n.taskId);
-  const label = { assign: "New task", mention: "Mentioned you", nudge: "Nudge", flag: "Flag", comment: "Comment", approval: "Needs your review", decision: "Decision", feedback: "Hub feedback" }[n.type] || "Update";
+  const label = NOTICE_LABEL[n.type] || "Update";
   return '<div class="nrow' + (n.read ? " read" : "") + '"><span class="dot" aria-hidden="true"></span><div style="min-width:0"><div class="small"><b>' + esc(label) + '</b> <span class="cc">' + esc(fmtTime(n.at)) + " · from " + esc(n.from) + (n.emailed ? " · emailed" : "") + "</span></div><div>" + linkify(n.text) + "</div>" +
     (t ? '<button class="btn ghost sm" type="button" data-task="' + t.id + '" data-readn="' + n.id + '">Open task</button>' : "") + "</div>" +
     (!n.read ? '<button class="btn sm" type="button" data-readn="' + n.id + '">Mark read</button>' : "<span></span>") + "</div>";
 }
 function vMessages() {
-  const kind = inboxKind(), mine = myInbox().filter(n => !isDm(n)), inbox = mine.filter(kind[2]).slice(0, 60), kindUnread = mine.filter(n => kind[2](n) && !n.read), chat = commentsOn("chat").slice(-150);
-  const chips = '<div class="convs" role="tablist" aria-label="Inbox type" style="margin-bottom:6px">' + INBOX_KINDS.map(k => { const n = mine.filter(x => k[2](x) && !x.read).length; return '<button type="button" role="tab" data-ikind="' + k[0] + '"' + (k === kind ? ' class="on" aria-selected="true"' : "") + ">" + k[1] + (n ? '<span class="dmn num">' + n + "</span>" : "") + "</button>"; }).join("") + "</div>";
+  /* opens on the inbox when something is unread, otherwise on the team chat */
+  if (!S.msgMode) S.msgMode = unread().length ? "inbox" : "chat";
+  const mode = S.msgMode, kind = inboxKind(), mine = myInbox().filter(n => !isDm(n)), inbox = mine.filter(kind[2]).slice(0, 80), kindUnread = mine.filter(n => kind[2](n) && !n.read), chat = commentsOn("chat").slice(-150);
   const mates = PEOPLE_ORDER.filter(p => p !== S.me), dmWith = mates.includes(S.chatWith) ? S.chatWith : "";
-  const convs = '<div class="convs" role="tablist" aria-label="Conversations"><button type="button" role="tab" data-conv=""' + (dmWith ? "" : ' class="on" aria-selected="true"') + ">Team chat</button>" +
-    mates.map(p => { const n = unreadDm(p).length; return '<button type="button" role="tab" data-conv="' + esc(p) + '"' + (dmWith === p ? ' class="on" aria-selected="true"' : "") + ' aria-label="' + esc(p) + (n ? ", " + n + " unread" : "") + '">' + esc(p) + (n ? '<span class="dmn num">' + n + "</span>" : "") + "</button>"; }).join("") + "</div>";
-  const dmT = dmWith && dmKey(S.me, dmWith), dms = dmT ? commentsOn(dmT).slice(-150) : [];
-  const box = dmWith
-    ? '<div class="panel chatbox"><div class="chatlist" id="chatlist" data-chat="' + esc(dmT) + '">' + (dms.length ? dms.map(cmtHTML).join("") : '<div class="empty">No messages with ' + esc(dmWith) + " yet. Only the two of you see this chat here.</div>") + '</div><div class="chatfoot">' + composer(dmT, "Message " + dmWith + ". Use @ to tag someone.") + "</div></div>"
-    : '<div class="panel chatbox"><div class="chatlist" id="chatlist">' + (chat.length ? chat.map(cmtHTML).join("") : '<div class="empty">No messages yet. Say hi to the team.</div>') + '</div><div class="chatfoot">' + composer("chat", "Message the team. Use @Lucia, @Flor, @Luciana or @Arron to tag someone.") + "</div></div>";
-  const recent = Object.values(S.comments).filter(c => c.target !== "chat" && !isDmTarget(c.target) && c.kind !== "dates" && task(c.target)).sort((a, b) => (b.at || "").localeCompare(a.at || "")).slice(0, 12);
-  return '<div class="vhead"><div><h2>Messages</h2><p>Team chat for anything that isn\'t tied to one task. Tag someone with @ and they get it in their inbox and by email. For a specific task, comment on the task itself. Pick a name for a one-on-one chat.</p></div></div>' +
-    '<div class="grid2"><div style="min-width:0">' + convs + box + "</div>" +
-    '<div><div class="sec" style="margin-top:0;display:flex;justify-content:space-between;align-items:center"><span>Your inbox</span>' + (kindUnread.length ? '<button class="btn sm" type="button" data-readall>Mark all read</button>' : "") + "</div>" + chips + '<div class="panel">' + (inbox.length ? inbox.map(nHTML).join("") : '<div class="empty">' + (kind[0] === "all" ? "Nothing here yet. When someone gives you a task, tags you or nudges you, it shows up here." : "Nothing in " + kind[1] + ".") + "</div>") + "</div>" +
-    '<div class="sec">Latest task comments</div><div class="panel">' + (recent.length ? recent.map(c => '<div class="nrow read"><span></span><div style="min-width:0"><div class="small"><b>' + esc(c.by) + '</b> <span class="cc">' + esc(fmtTime(c.at)) + '</span> on <button class="btn ghost sm" type="button" data-task="' + c.target + '">' + esc(task(c.target).item) + "</button></div><div>" + linkify(c.text) + "</div></div><span></span></div>").join("") : '<div class="empty">No task comments yet.</div>') + "</div></div></div>";
+  const tab = (attr, on, label, n, aria) => '<button type="button" role="tab" ' + attr + (on ? ' class="on" aria-selected="true"' : ' aria-selected="false"') + (aria ? ' aria-label="' + esc(aria) + '"' : "") + ">" + label + (n ? '<span class="dmn num">' + n + "</span>" : "") + "</button>";
+  const tabs = '<div class="mtabs"><div class="convs" role="tablist" aria-label="Inbox type"><span class="mlab">Inbox</span>' +
+    INBOX_KINDS.map(k => tab('data-ikind="' + k[0] + '"', mode === "inbox" && k === kind, k[1], mine.filter(x => k[2](x) && !x.read).length)).join("") +
+    tab("data-mcomments", mode === "comments", "Task comments", 0) + "</div>" +
+    '<div class="convs" role="tablist" aria-label="Conversations"><span class="mlab">Chats</span>' + tab('data-conv=""', mode === "chat" && !dmWith, "Team chat", 0) +
+    mates.map(p => { const n = unreadDm(p).length; return tab('data-conv="' + esc(p) + '"', mode === "chat" && dmWith === p, esc(p), n, p + (n ? ", " + n + " unread" : "")); }).join("") + "</div></div>";
+  let body;
+  if (mode === "chat") {
+    const dmT = dmWith && dmKey(S.me, dmWith), dms = dmT ? commentsOn(dmT).slice(-150) : [];
+    body = dmWith
+      ? '<div class="panel chatbox"><div class="chatlist" id="chatlist" data-chat="' + esc(dmT) + '">' + (dms.length ? dms.map(cmtHTML).join("") : '<div class="empty">No messages with ' + esc(dmWith) + " yet. Only the two of you see this chat here.</div>") + '</div><div class="chatfoot">' + composer(dmT, "Message " + dmWith + ". Use @ to tag someone.") + "</div></div>"
+      : '<div class="panel chatbox"><div class="chatlist" id="chatlist">' + (chat.length ? chat.map(cmtHTML).join("") : '<div class="empty">No messages yet. Say hi to the team.</div>') + '</div><div class="chatfoot">' + composer("chat", "Message the team. Use @Lucia, @Flor, @Luciana or @Arron to tag someone.") + "</div></div>";
+  } else if (mode === "comments") {
+    const recent = Object.values(S.comments).filter(c => c.target !== "chat" && !isDmTarget(c.target) && c.kind !== "dates" && task(c.target)).sort((a, b) => (b.at || "").localeCompare(a.at || "")).slice(0, 40);
+    body = '<div class="panel">' + (recent.length ? recent.map(c => '<div class="nrow read"><span></span><div style="min-width:0"><div class="small"><b>' + esc(c.by) + '</b> <span class="cc">' + esc(fmtTime(c.at)) + '</span> on <button class="btn ghost sm" type="button" data-task="' + c.target + '">' + esc(task(c.target).item) + "</button></div><div>" + linkify(c.text) + "</div></div><span></span></div>").join("") : '<div class="empty">No task comments yet.</div>') + "</div>";
+  } else {
+    body = '<div class="row" style="justify-content:space-between;margin:0 0 8px"><span class="small muted">' + esc(kind[1]) + (kindUnread.length ? ": " + kindUnread.length + " unread" : "") + "</span>" + (kindUnread.length ? '<button class="btn sm" type="button" data-readall>Mark all read</button>' : "") + "</div>" +
+      '<div class="panel">' + (inbox.length ? inbox.map(nHTML).join("") : '<div class="empty">' + (kind[0] === "all" ? "Nothing here yet. When someone gives you a task, tags you or nudges you, it shows up here." : "Nothing in " + kind[1] + ".") + "</div>") + "</div>";
+  }
+  return '<div class="vhead"><div><h2>Messages</h2><p>Your inbox by type, the team chat and one-on-one chats. Tag someone with @ and they get it in their inbox and by email. For a specific task, comment on the task itself.</p></div></div>' + tabs + body;
 }
 
 function vFlags(pref) {
@@ -1940,7 +2009,7 @@ function ideaHTML(i) {
   const stc = i.status === "Scheduled" ? "st-done" : i.status === "Voting" ? "st-today" : i.status === "Shaped" ? "st-prog" : i.status === "Approved" ? "st-done" : "";
   if (i.status === "Approved") return parkHTML(i, votes, mine);
   return '<div class="icard"><div><div class="row"><h3>' + esc(i.title) + '</h3><span class="pill ' + stc + '">' + esc(i.status || "Raw") + "</span></div>" +
-    (i.desc ? "<p>" + esc(i.desc) + "</p>" : "") +
+    (i.desc ? "<p>" + linkify(i.desc) + "</p>" : "") +
     '<div class="row small muted"><span class="num">' + esc(i.effort) + " h</span><span>Impact " + ["", "low", "medium", "high"][+i.impact || 1] + "</span><span>Best fit " + skillPills(i) + "</span><span>From " + esc(i.by || "") + "</span>" + (i.assigned ? "<span>Scheduled for " + ownerPill(i.assigned) + "</span>" : "") + "</div>" +
     '<div class="row" style="margin-top:8px">' + (i.status !== "Scheduled" ? (i.status === "Raw" ? '<button class="btn sm" type="button" data-istatus="Shaped" data-idea="' + i.id + '">Mark shaped</button>' : "") +
       (isLead() ? '<button class="btn sm pri" type="button" data-iapprove="' + i.id + '">Approve to parking lot</button>' : "") +
@@ -1954,7 +2023,7 @@ function ideaHTML(i) {
 const monthTxt = ym => { if (!ym) return "No month yet"; const [y, m] = ym.split("-").map(Number); return MON[m - 1] + " " + y; };
 function parkHTML(i, votes, mine) {
   return '<div class="icard"><div><div class="row"><h3>' + esc(i.title) + '</h3><span class="prchip pr-' + esc(i.prio || "Medium") + '">' + esc(i.prio || "Medium") + '</span><span class="pill">' + esc(monthTxt(i.target)) + "</span></div>" +
-    (i.desc ? "<p>" + esc(i.desc) + "</p>" : "") +
+    (i.desc ? "<p>" + linkify(i.desc) + "</p>" : "") +
     '<div class="row small muted"><span class="num">' + esc(i.effort) + " h</span><span>Best fit " + skillPills(i) + "</span><span>From " + esc(i.by || "") + "</span>" + (i.approvedBy ? "<span>Approved by " + esc(i.approvedBy) + (i.approvedAt ? ", " + esc(fmt(String(i.approvedAt).slice(0, 10))) : "") + "</span>" : "") + "</div>" +
     (isLead() ? '<div class="row" style="margin-top:8px"><select class="sel" data-ischedsel="' + i.id + '" aria-label="Make it a task for"><option value="">Make it a task for…</option>' + TEAM.concat("Arron").map(p => "<option>" + p + "</option>").join("") + "</select>" +
       '<button class="btn sm" type="button" data-iapprove="' + i.id + '">Change priority or month</button><button class="btn sm ghost" type="button" data-istatus="Shaped" data-idea="' + i.id + '">Take out of parking lot</button></div>' : "") + "</div>" +
@@ -2077,14 +2146,15 @@ function openImport() {
 }
 const fmtDMY = d => { const x = pd(d); return x.getDate() + "/" + (x.getMonth() + 1) + "/" + x.getFullYear(); };
 function impPreview(text) {
-  const res = impParse(text); S.imp = { text, res };
+  const res = impParse(text), keep = S.imp && S.imp.fol; S.imp = { text, res, fol: keep || new Set() };
   const el = document.getElementById("impPrev"), go = document.querySelector("[data-impgo]"); if (!el) return;
   const good = res.items.filter(t => !t.prob.length), bad = res.items.length - good.length;
   if (go) { go.disabled = !good.length; go.textContent = good.length ? "Add " + good.length + " task" + (good.length === 1 ? "" : "s") : "Add tasks"; }
   if (!res.items.length) { el.innerHTML = ""; return; }
   el.innerHTML = '<p class="small" style="margin:0 0 6px">' + good.length + " ready" + (bad ? ', <span style="color:var(--bad)">' + bad + " with problems (they won't be added)</span>" : "") + (res.head ? "" : '. <span class="muted">No header row found, so columns are read in the template order.</span>') + "</p>" +
-    '<div class="lwrap" style="max-height:260px;overflow:auto"><table class="htable small" style="min-width:560px"><thead><tr><th>Row</th><th>Task</th><th>Owner</th><th>Priority</th><th>Dates</th><th>Hours</th><th>Client</th><th></th></tr></thead><tbody>' +
-    res.items.map(t => '<tr' + (t.prob.length ? ' style="opacity:.75"' : "") + "><td>" + t._row + "</td><td>" + esc(t.item || "—") + "</td><td>" + esc(t.owner) + "</td><td>" + esc(t.prio) + "</td><td>" + (t.start ? esc(fmt(t.start) + (t.end !== t.start ? " – " + fmt(t.end) : "")) : '<span class="muted">none</span>') + "</td><td>" + esc(t.hrs) + "</td><td>" + esc(t.client ? clientName(t.client) : "—") + "</td><td>" +
+    '<p class="small muted" style="margin:0 0 6px">Follow a task to get its comments, status changes and when it closes. Tick the ones you want, or all of them at once. Optional.</p>' +
+    '<div class="lwrap" style="max-height:260px;overflow:auto"><table class="htable small" style="min-width:600px"><thead><tr><th><label class="tg" style="white-space:nowrap"><input type="checkbox" data-impfolall' + (good.length && good.every(t => S.imp.fol.has(t._row)) ? " checked" : "") + ' aria-label="Follow all"> Follow</label></th><th>Row</th><th>Task</th><th>Owner</th><th>Priority</th><th>Dates</th><th>Hours</th><th>Project</th><th></th></tr></thead><tbody>' +
+    res.items.map(t => '<tr' + (t.prob.length ? ' style="opacity:.75"' : "") + "><td>" + (t.prob.length ? "" : '<input type="checkbox" data-impfol="' + t._row + '"' + (S.imp.fol.has(t._row) ? " checked" : "") + ' aria-label="Follow ' + esc(t.item || "row " + t._row) + '">') + "</td><td>" + t._row + "</td><td>" + esc(t.item || "—") + "</td><td>" + esc(t.owner) + "</td><td>" + esc(t.prio) + "</td><td>" + (t.start ? esc(fmt(t.start) + (t.end !== t.start ? " – " + fmt(t.end) : "")) : '<span class="muted">none</span>') + "</td><td>" + esc(t.hrs) + "</td><td>" + esc(t.client ? clientName(t.client) : "—") + "</td><td>" +
       t.prob.map(p => '<div style="color:var(--bad)">' + esc(p) + "</div>").join("") + t.warn.map(w => '<div class="muted">' + esc(w) + "</div>").join("") + "</td></tr>").join("") +
     "</tbody></table></div>";
 }
@@ -2093,7 +2163,8 @@ function doImport() {
   const good = res.items.filter(t => !t.prob.length); if (!good.length) return;
   let order = tasks().reduce((m, x) => Math.max(m, x.order || 0), 0);
   good.forEach(t => { t._id = uid("t"); });
-  const ch = good.map(t => ({ path: "tasks/" + t._id, before: null, after: stamp({ item: t.item, owner: t.owner, status: "Not started", prio: t.prio, start: t.start, end: t.end, hrs: t.hrs, dep: t.depRef && t.depRef._id ? t.depRef._id : (t.dep || ""), notes: t.notes, group: t.group, project: "", client: t.client, parent: "", order: ++order }) }));
+  const fol = S.imp.fol || new Set();
+  const ch = good.map(t => ({ path: "tasks/" + t._id, before: null, after: stamp(Object.assign({ item: t.item, owner: t.owner, status: "Not started", prio: t.prio, start: t.start, end: t.end, hrs: t.hrs, dep: t.depRef && t.depRef._id ? t.depRef._id : (t.dep || ""), notes: t.notes, group: t.group, project: "", client: t.client, parent: "", order: ++order }, fol.has(t._row) && t.owner !== S.me ? { watchers: [S.me] } : {})) }));
   closeModal();
   commit(ch, "Added " + ch.length + " task" + (ch.length === 1 ? "" : "s") + " from a spreadsheet", { details: [...new Set(good.map(t => t.owner))].join(", ") });
 }
@@ -2281,8 +2352,9 @@ function openTask(id, preset) {
   const b = t.dep && task(t.dep), ks = isNew ? [] : byOrder(kids(t.id)), par = t.parent && task(t.parent);
   const groups = [...new Set(tasks().map(x => x.group).filter(Boolean))].sort();
   const thread = isNew ? [] : commentsOn(t.id);
-  document.getElementById("drawerRoot").innerHTML = '<div class="scrim" data-close></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dTitle">' +
-    '<div class="row" style="justify-content:space-between"><span class="small muted">' + (isNew ? (par ? "New subtask of " + esc(par.item) : "New task") : esc(clientName(t.client)) + (t.group ? " · " + esc(groupName(t.group)) : "")) + '</span><button class="btn" type="button" data-close>Close</button></div>' +
+  const watching = !isNew && (t.watchers || []).includes(S.me);
+  document.getElementById("drawerRoot").innerHTML = '<div class="scrim" data-close></div><aside class="drawer' + (S.drawerWide !== false ? " wide" : "") + '" role="dialog" aria-modal="true" aria-labelledby="dTitle">' +
+    '<div class="row" style="justify-content:space-between"><span class="small muted">' + (isNew ? (par ? "New subtask of " + esc(par.item) : "New task") : esc(clientName(t.client)) + (t.group ? " · " + esc(groupName(t.group)) : "")) + '</span><span class="row" style="gap:6px"><button class="btn sm ghost dsize" type="button" data-dsize aria-pressed="' + (S.drawerWide !== false) + '">' + (S.drawerWide !== false ? "Smaller panel" : "Full screen") + '</button><button class="btn" type="button" data-close>Close</button></span></div>' +
     (par && !isNew ? '<button class="btn ghost sm" type="button" data-task="' + par.id + '">‹ ' + esc(par.item) + "</button>" : "") +
     '<h2 id="dTitle">' + (isNew ? "Add a " + (par ? "subtask" : "task") : esc(t.item)) + "</h2>" +
     (!isNew ? '<div class="row">' + ownerPill(t.owner) + statusPills(t) + "</div>" + '<div class="livebar" id="livebar" hidden></div>' +
@@ -2292,8 +2364,10 @@ function openTask(id, preset) {
       (t.owner !== S.me && !isDone(t) && PEOPLE_ORDER.includes(t.owner) ? '<button class="btn sm" type="button" data-nudge="' + t.id + '">Nudge ' + esc(t.owner) + "</button>" : "") +
       (b && b.owner !== S.me ? '<button class="btn sm" type="button" data-nudge="' + b.id + '" data-waiting="' + t.id + '">Nudge ' + esc(b.owner) + " about the blocker</button>" : "") +
       '<button class="btn sm" type="button" data-flagtask="' + t.id + '" data-flagto="Lucia">Flag it</button>' +
-      '<button class="btn sm" type="button" data-dup="' + t.id + '">Duplicate</button></div>' : "") +
-    '<form class="fgrid" id="taskForm">' +
+      '<button class="btn sm" type="button" data-dup="' + t.id + '">Duplicate</button>' +
+      (t.owner !== S.me ? '<button class="btn sm' + (watching ? " pri" : "") + '" type="button" data-watch="' + t.id + '" aria-pressed="' + watching + '" title="Followers get its comments, status changes and when it closes">' + (watching ? "Following ✓" : "Follow") + "</button>" : "") + "</div>" +
+      ((t.watchers || []).length ? '<p class="small muted" style="margin:-6px 0 10px">Following: ' + esc((t.watchers || []).map(p => p === "Florencia" ? "Flor" : p).join(", ")) + "</p>" : "") : "") +
+    '<div class="dbody"><div class="dmain"><form class="fgrid" id="taskForm">' +
       '<label class="f" for="tItem">Task<input id="tItem" required value="' + esc(t.item) + '"></label>' +
       '<div class="f2"><label class="f" for="tOwner">Owner<select id="tOwner">' + opts(OWNERS, t.owner) + '</select></label><label class="f" for="tStatus">Status<select id="tStatus">' + opts(STATUSES, t.status) + "</select></label></div>" +
       '<div class="f3"><label class="f" for="tStart">Start<input id="tStart" type="date" value="' + esc(t.start || "") + '"></label><label class="f" for="tEnd">Due<input id="tEnd" type="date" value="' + esc(t.end || "") + '"></label><label class="f" for="tHrs">Planned hours<input id="tHrs" type="number" step="0.25" min="0" value="' + esc(t.hrs) + '"></label></div>' +
@@ -2302,17 +2376,21 @@ function openTask(id, preset) {
       '<div class="f2"><label class="f" for="tPrio">Priority' + (canSetPrio() ? "" : " (set by Arron, Lucia or Jo)") + '<select id="tPrio"' + (canSetPrio() ? "" : " disabled") + ">" + opts(PRIOS, t.prio) + '</select></label><label class="f" for="tDep">Comes after (waits on)<select id="tDep"><option value="">Nothing</option>' + sortT(tasks().filter(x => x.id !== t.id && (!isDone(x) || x.id === t.dep))).map(x => '<option value="' + x.id + '"' + (x.id === t.dep ? " selected" : "") + ">" + esc(x.item) + "</option>").join("") + "</select></label></div>" +
       '<datalist id="grpList">' + groups.map(g => '<option value="' + esc(g) + '">').join("") + "</datalist>" +
       '<label class="f" for="tNotes">Notes<textarea id="tNotes">' + esc(t.notes || "") + "</textarea></label>" +
+      (linksIn(t.notes).length ? '<div class="notelinks" aria-label="Links in the notes"><span class="muted">Links:</span>' + linksIn(t.notes).map(u => '<a class="ulink" href="' + esc(/^www\./i.test(u) ? "https://" + u : u) + '" target="_blank" rel="noopener noreferrer" title="' + esc(u) + '">' + esc(u.replace(/^https?:\/\//i, "").slice(0, 60)) + "</a>").join("") + "</div>" : "") +
       (b ? '<p class="small" style="margin:0">Waits on <button class="btn ghost sm" type="button" data-task="' + b.id + '">' + esc(b.item) + "</button> " + ownerPill(b.owner) + ' <span class="pill st-late">Open, due ' + fmt(b.end) + "</span></p>" : "") +
       (!isNew && seqIssue(t) ? '<div class="notice small" style="padding:8px 12px">Out of sequence: this starts ' + fmt(t.start) + " but the task before it isn't due until " + fmt(b.end) + '. <button class="btn sm" type="button" data-moveday="' + t.id + '" data-day="' + addWork(b.end, 1) + '">Start it ' + fmt(addWork(b.end, 1)) + "</button></div>" : "") +
       (deps.length ? '<p class="small" style="margin:0">' + deps.map(d => esc(d.owner)).filter((v, i, a) => a.indexOf(v) === i).join(", ") + " " + (deps.length > 1 ? "are" : "is") + " waiting on this for " + deps.length + " task" + (deps.length > 1 ? "s" : "") + ". Moving the due date later pushes them too.</p>" : "") +
       '<div class="row"><button class="btn pri" type="submit">' + (isNew ? "Add" : "Save changes") + "</button>" + (!isNew ? '<button class="btn danger" type="button" data-del="' + t.id + '">' + (S.confirmDel === t.id ? "Click again to delete" : "Delete") + "</button>" : "") + "</div>" +
+      (isNew ? '<label class="tg small" id="tWatchWrap"' + (t.owner === S.me ? " hidden" : "") + '><input type="checkbox" id="tWatch"> Follow this task: get its comments, status changes and when it closes</label>' : "") +
       (!isNew && t.updatedAt ? '<p class="small muted" style="margin:0">Last changed ' + esc(t.updatedAt) + " by " + esc(t.updatedBy || "") + "</p>" : "") +
-    "</form>" +
+    "</form></div><div class=\"dside\">" +
     (!isNew && !t.parent ? '<div class="dsec"><h3>Subtasks ' + (ks.length ? ks.filter(isDone).length + "/" + ks.length : "") + "</h3>" + ks.map(k => '<div class="subrow"><button class="tick' + (isDone(k) ? " on" : "") + '" type="button" data-tick="' + k.id + '" aria-label="' + (isDone(k) ? "Reopen " : "Close ") + esc(k.item) + '">✓</button><button class="tlink" type="button" data-task="' + k.id + '">' + esc(k.item) + "</button>" + ownerPill(k.owner) + "</div>").join("") +
       '<form class="qadd" id="subForm" style="margin-top:6px"><input id="subIn" placeholder="Add a subtask and press Enter" aria-label="New subtask"><button class="btn sm" type="submit">Add</button></form></div>' : "") +
     (!isNew ? '<div class="dsec"><h3>Comments</h3><div class="thread">' + (thread.length ? thread.map(cmtHTML).join("") : '<p class="small muted" style="margin:0">No comments yet. Ask a question or share an update here, and tag whoever needs to see it.</p>') + "</div>" +
       '<div style="margin-top:10px">' + composer(t.id, "Comment on this task. @tag someone to email them.") + "</div></div>" : "") +
-    "</aside>";
+    "</div></div></aside>";
+  const ow = document.getElementById("tOwner"), ww = document.getElementById("tWatchWrap");
+  if (ow && ww) ow.addEventListener("change", () => { ww.hidden = ow.value === S.me; });
   const tf = document.getElementById("taskForm");
   const readTask = () => {
     const g = k => document.getElementById(k).value;
@@ -2348,9 +2426,9 @@ function openTask(id, preset) {
     const keepDraft = ok => { if (ok === false) { S.drawerDraft = { id: t.id, raw }; openTask(t.id); toast("Couldn't save. Your changes are still here, try again."); } };
     if (isNew) {
       const nid = uid("t"), order = tasks().reduce((m, x) => Math.max(m, x.order || 0), 0) + 1;
-      const par = t.parent;
+      const par = t.parent, wb = document.getElementById("tWatch"), follow = !!(wb && wb.checked && patch.owner !== S.me);
       if (par) openTask(par); else closeDrawer();
-      commit([{ path: "tasks/" + nid, before: null, after: stamp(Object.assign({ project: t.project || "", parent: par || "" }, patch, { order })) }], "Added " + (par ? "subtask" : "task") + ": " + patch.item)
+      commit([{ path: "tasks/" + nid, before: null, after: stamp(Object.assign({ project: t.project || "", parent: par || "" }, patch, { order }, follow ? { watchers: [S.me] } : {})) }], "Added " + (par ? "subtask" : "task") + ": " + patch.item)
         .then(ok => { if (ok === false && !par) { S.drawerDraft = { id: "new", raw }; openTask(null, Object.assign({}, t)); toast("Couldn't save. Your task is still here, try again."); } });
       return;
     }
@@ -2380,6 +2458,11 @@ function refreshDrawer() {
   const dr = document.querySelector("#drawerRoot .drawer"), dy = dr ? dr.scrollTop : 0;
   openTask(S.drawer);
   const dr2 = document.querySelector("#drawerRoot .drawer"); if (dr2 && dy) dr2.scrollTop = dy;
+}
+function toggleWatch(id) {
+  const t = task(id); if (!t) return;
+  const w = t.watchers || [], on = !w.includes(S.me), next = on ? w.concat(S.me) : w.filter(p => p !== S.me);
+  commit([changeTask(id, { watchers: next })], (on ? "Following " : "Stopped following ") + t.item, { skipGate: true, noUndo: true, noLog: true, noNotify: true }).then(() => { if (S.drawer === id && !S.drawerDirty) openTask(id); });
 }
 function closeDrawer() { const had = S.drawer; S.drawer = null; S.drawerDirty = false; S.confirmDel = null; S.confirmDiscard = false; S.drawerOrig = null; S.drawerRead = null; document.getElementById("drawerRoot").innerHTML = ""; if (had) updatePresence(); }
 /* Close, Escape or a click outside: if there are unsaved edits, the first try warns and the second discards */
@@ -2675,8 +2758,8 @@ function fbHTML(f) {
   return '<div class="fbcard"><div style="min-width:0"><div class="row small"><span class="pill ' + (FB_KIND_CLS[f.kind] || "") + '">' + esc(FB_KINDS[f.kind] || "Note") + "</span>" +
     (st !== "new" ? '<span class="pill ' + (st === "done" ? "st-done" : st === "planned" ? "st-today" : "") + '">' + FB_STATUS[st] + "</span>" : "") +
     (+f.weight > 1 ? '<span class="pill">' + FB_WEIGHT[+f.weight] + "</span>" : "") + '<span class="muted">' + esc(f.by === "Florencia" ? "Flor" : f.by) + " · " + esc(fmtTime(f.at)) + "</span></div>" +
-    '<div class="txt">' + esc(f.text) + '</div><div class="small muted">About ' + esc(fbWhere(f)) + (f.device ? ", on a " + esc(f.device) : "") + (t ? ' <button class="btn ghost sm" type="button" data-task="' + t.id + '">Open task</button>' : "") + "</div>" +
-    (f.reply || (st !== "new" && f.statusBy) ? '<div class="small" style="margin-top:6px"><b>' + esc(FB_STATUS[st]) + (f.statusBy ? " by " + esc(f.statusBy === "Florencia" ? "Flor" : f.statusBy) : "") + (f.statusAt ? ", " + esc(fmt(String(f.statusAt).slice(0, 10))) : "") + (f.reply ? ":</b> " + esc(f.reply) : "</b>") + "</div>" : "") +
+    '<div class="txt">' + linkify(f.text) + '</div><div class="small muted">About ' + esc(fbWhere(f)) + (f.device ? ", on a " + esc(f.device) : "") + (t ? ' <button class="btn ghost sm" type="button" data-task="' + t.id + '">Open task</button>' : "") + "</div>" +
+    (f.reply || (st !== "new" && f.statusBy) ? '<div class="small" style="margin-top:6px"><b>' + esc(FB_STATUS[st]) + (f.statusBy ? " by " + esc(f.statusBy === "Florencia" ? "Flor" : f.statusBy) : "") + (f.statusAt ? ", " + esc(fmt(String(f.statusAt).slice(0, 10))) : "") + (f.reply ? ":</b> " + linkify(f.reply) : "</b>") + "</div>" : "") +
     (canFbMark() ? '<div class="resolve"><input id="fbr-' + f.id + '" value="' + esc(f.reply || "") + '" placeholder="Note back to ' + esc(f.by === "Florencia" ? "Flor" : f.by) + ' (optional)" aria-label="Note back"><select class="sel" data-fbstatus="' + f.id + '" aria-label="Status">' + Object.keys(FB_STATUS).map(k => '<option value="' + k + '"' + (k === st ? " selected" : "") + ">" + FB_STATUS[k] + "</option>").join("") + "</select></div>" : "") +
     (own && st === "new" ? '<div style="margin-top:6px"><button class="btn sm ghost" type="button" data-fbdel="' + f.id + '">' + (S.confirmFbDel === f.id ? "Click again to delete" : "Delete") + "</button></div>" : "") + "</div>" +
     '<button class="vote" type="button" data-fbvote="' + f.id + '" aria-pressed="' + mine + '"' + (own ? " disabled" : "") + ' aria-label="Me too"><span>▲</span><b>' + votes.length + '</b><span class="small">me too</span></button></div>';
@@ -2706,6 +2789,11 @@ document.addEventListener("click", e => {
   if (q("[data-fbcopy]")) { if (canCopyFb()) fbCopy(); return; }
   if (q("[data-fbbatchdone]")) { if (!S.confirmFbBatch) { S.confirmFbBatch = true; render(); return; } S.confirmFbBatch = false; fbBatchDone(); return; }
 });
+document.addEventListener("change", e => {
+  const el = e.target;
+  if (el.matches("[data-impfol]") && S.imp) { const r = +el.dataset.impfol; if (el.checked) S.imp.fol.add(r); else S.imp.fol.delete(r); const all = document.querySelector("[data-impfolall]"); if (all) all.checked = S.imp.res.items.filter(t => !t.prob.length).every(t => S.imp.fol.has(t._row)); }
+  if (el.matches("[data-impfolall]") && S.imp) { S.imp.res.items.filter(t => !t.prob.length).forEach(t => { if (el.checked) S.imp.fol.add(t._row); else S.imp.fol.delete(t._row); }); document.querySelectorAll("[data-impfol]").forEach(b => { b.checked = el.checked; }); }
+});
 document.addEventListener("change", e => { if (e.target.matches("[data-fbstatus]")) fbSetStatus(e.target.dataset.fbstatus, e.target.value); });
 document.addEventListener("submit", e => {
   if (e.target.id !== "fbForm") return; e.preventDefault();
@@ -2716,9 +2804,35 @@ document.addEventListener("submit", e => {
   commit([{ path: "feedback/" + id, before: null, after: doc }], "Thanks. Your feedback is saved.", { skipGate: true, noUndo: true, noLog: true, extra: '<button type="button" data-view="feedback">See all</button>' });
 });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && document.getElementById("fbRoot").innerHTML) { e.stopImmediatePropagation(); closeFeedback(); } }, true);
+document.addEventListener("keydown", e => { if (e.key === "Escape" && S.bellOpen) { e.stopImmediatePropagation(); S.bellOpen = false; renderBell(); const b = document.getElementById("bellBtn"); if (b) b.focus(); } }, true);
 
 /* ===================== render & routing ===================== */
+const bellList = () => myInbox().filter(n => !isUpdate(n));
+function renderBell() {
+  const n = bellList().filter(x => !x.read).length, nb = document.getElementById("bellN"), bb = document.getElementById("bellBtn"), root = document.getElementById("bellRoot");
+  if (!nb || !bb || !root) return;
+  nb.hidden = !n; nb.textContent = n > 99 ? "99+" : n; bb.setAttribute("aria-label", "Notifications" + (n ? ", " + n + " unread" : "")); bb.setAttribute("aria-expanded", S.bellOpen ? "true" : "false");
+  if (!S.bellOpen) { root.innerHTML = ""; return; }
+  const list = bellList().slice(0, 25);
+  root.innerHTML = '<div class="bellpanel" role="dialog" aria-label="Notifications"><div class="bphead"><b>Notifications</b>' + (n ? '<button class="btn sm" type="button" data-bellall>Mark all read</button>' : "") + "</div>" +
+    (list.length ? list.map(x => '<button type="button" class="bprow' + (x.read ? " read" : "") + '" data-bellgo="' + x.id + '"><span class="bd" aria-hidden="true"></span><span style="min-width:0"><span class="small"><b>' + esc(NOTICE_LABEL[x.type] || "Update") + '</b> <span class="cc">' + esc(fmtTime(x.at)) + (x.from ? " · " + esc(x.from) : "") + '</span></span><span class="bt">' + esc(x.text) + "</span></span></button>").join("") : '<div class="empty">No notifications yet.</div>') +
+    '<div class="bpfoot"><button class="btn sm ghost" type="button" data-bellmsgs>Open Messages</button></div></div>';
+}
+function bellGo(id) {
+  const n = S.notify[id]; S.bellOpen = false; if (!n) { renderBell(); return; }
+  if (!n.read) markRead([id]);
+  const t = n.taskId && task(n.taskId);
+  if (t) { renderBell(); openTask(t.id); return; }
+  let v = "messages";
+  if (isDm(n)) { S.msgMode = "chat"; S.chatWith = n.from; }
+  else if (n.type === "approval" || n.type === "decision") v = "approvals";
+  else if (n.type === "feedback") v = "feedback";
+  else if (n.type === "flag") v = "flags";
+  else { S.msgMode = "inbox"; S.inboxKind = "all"; }
+  renderBell(); go(v);
+}
 function renderTabs() {
+  renderBell();
   const late = tasks().filter(t => t.owner === S.me && state(t) === "late").length, un = unread().length;
   const allFlags = dedupe(autoFlags()).length + Object.values(S.flags).filter(f => f.status === "open").length;
   document.getElementById("tabs").innerHTML = VIEWS.filter(v => !v.owner || S.isOwner).map(v => {
@@ -2813,6 +2927,7 @@ function sendComment(target, ta) {
     return;
   }
   if (t && t.owner && !ms.includes(t.owner)) notes.push({ to: t.owner, type: "comment", taskId: t.id, text: S.me + " commented on \"" + t.item + "\": " + text });
+  if (t) (t.watchers || []).forEach(p => { if (p !== S.me && p !== t.owner && !ms.includes(p)) notes.push({ to: p, type: "comment", taskId: t.id, text: S.me + " commented on \"" + t.item + "\" (you follow it): " + text }); });
   ta.value = "";
   commit([{ path: "comments/" + id, before: null, after: { target, by: S.me, text, at: new Date().toISOString(), mentions: ms } }], t ? "Commented on " + t.item : "Posted in team chat", { noUndo: true, toast: false, notify: notes }).then(ok => { if (ok && t && S.drawer === t.id && !S.drawerDirty) openTask(t.id); });
 }
@@ -2841,6 +2956,12 @@ function toggleTick(id) {
 document.addEventListener("click", e => {
   const q = s => e.target.closest(s);
   let x;
+  /* the bell: open/close, go to what a notification is about, close when clicking elsewhere */
+  if (q("[data-bell]")) { S.bellOpen = !S.bellOpen; renderBell(); return; }
+  if ((x = q("[data-bellgo]"))) { bellGo(x.dataset.bellgo); return; }
+  if (q("[data-bellall]")) { markRead(bellList().filter(n => !n.read).map(n => n.id)); return; }
+  if (q("[data-bellmsgs]")) { S.bellOpen = false; S.msgMode = "inbox"; S.inboxKind = "all"; renderBell(); go("messages"); return; }
+  if (S.bellOpen && !q(".bellwrap")) { S.bellOpen = false; renderBell(); }
   if (S.linkFrom && (x = q("[data-msbar]"))) { linkToMs(S.linkFrom, x.dataset.msbar); return; }
   if (S.linkFrom && (x = q("#gscroll [data-ms]"))) { linkToMs(S.linkFrom, x.dataset.ms); return; }
   if (S.linkFrom && (x = q("#gscroll [data-task]"))) { finishLink(S.linkFrom, x.dataset.task); return; }
@@ -2906,8 +3027,11 @@ document.addEventListener("click", e => {
   if ((x = q("[data-flagtask],[data-flagto]")) && !x.matches("select")) { closeDrawer(); go("flags", { type: x.dataset.flagtype || "blocker", task: x.dataset.flagtask || "", to: x.dataset.flagto || "Lucia" }); return; }
   if ((x = q("[data-readn]"))) { markRead([x.dataset.readn]); if (!x.dataset.task) return; }
   if ((x = q("[data-readall]"))) { const k = inboxKind(); markRead(myInbox().filter(n => !isDm(n) && k[2](n) && !n.read).map(n => n.id)); return; }
-  if ((x = q("[data-ikind]"))) { S.inboxKind = x.dataset.ikind; render(); return; }
-  if ((x = q("[data-conv]"))) { S.chatWith = x.dataset.conv; render(); return; }
+  if ((x = q("[data-ikind]"))) { S.inboxKind = x.dataset.ikind; S.msgMode = "inbox"; render(); return; }
+  if ((x = q("[data-conv]"))) { S.chatWith = x.dataset.conv; S.msgMode = "chat"; render(); return; }
+  if ((x = q("[data-mcomments]"))) { S.msgMode = "comments"; render(); return; }
+  if ((x = q("[data-watch]"))) { toggleWatch(x.dataset.watch); return; }
+  if ((x = q("[data-dsize]"))) { S.drawerWide = S.drawerWide === false; try { localStorage.setItem("hub-dwide", S.drawerWide ? "1" : "0"); } catch (e) {} const keep = S.drawer; if (keep && keep !== "new" && !S.drawerDirty) openTask(keep); else { const d = document.querySelector("#drawerRoot .drawer"); if (d) { d.classList.toggle("wide", S.drawerWide); x.textContent = S.drawerWide ? "Smaller panel" : "Full screen"; } } return; }
   if ((x = q("[data-readupd]"))) { markRead(unreadUpdates().map(n => n.id)); return; }
   if ((x = q("[data-task]")) && !S.dragMoved) { if (x.closest("#modalRoot")) closeModal(); openTask(x.dataset.task); return; }
   if ((x = q("[data-tagp]"))) { const ta = document.getElementById(x.dataset.for); if (ta) { const tag = "@" + (x.dataset.tagp === "Florencia" ? "Flor" : x.dataset.tagp) + " "; ta.value = (ta.value && !/\s$/.test(ta.value) ? ta.value + " " : ta.value) + tag; ta.focus(); } return; }
