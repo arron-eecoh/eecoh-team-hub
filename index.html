@@ -891,6 +891,8 @@ async function queueNotify(list) {
     if (!n.to || n.to === S.me || !PEOPLE_ORDER.includes(n.to)) continue;
     const k = n.to + n.type + (n.taskId || ""); if (seen.has(k)) continue; seen.add(k);
     const id = uid("n"), doc = { to: n.to, type: n.type, taskId: n.taskId || "", text: n.text, from: S.me, at: new Date().toISOString(), read: false, emailed: false };
+    /* emails paused: still saved (bell and Messages unchanged), but marked so the sender has nothing to send */
+    if (emailsPaused()) { doc.emailed = true; doc.emailSkipped = "paused"; }
     applyLocal("notify/" + id, doc);
     try { await put("notify/" + id, doc); } catch (e) {}
     if (S.isOwner && ["assign", "mention", "nudge", "flag", "approval", "decision"].includes(n.type)) sendNow(id, doc);
@@ -898,6 +900,7 @@ async function queueNotify(list) {
   render();
 }
 async function sendNow(id, doc) {
+  if (emailsPaused()) return;
   const to = emailOf(doc.to); if (!to) return;
   const mcp = await useCap("mcp"); if (!mcp) return;
   const t = doc.taskId && task(doc.taskId);
@@ -907,6 +910,31 @@ async function sendNow(id, doc) {
     const d = Object.assign({}, doc, { emailed: true, emailedAt: new Date().toISOString() });
     applyLocal("notify/" + id, d); await put("notify/" + id, d);
   } catch (e) { /* the hourly sender picks it up */ }
+}
+/* Team Hub emails on/off switch: meta/sender.emails is "on" (default when missing) or "paused".
+   The hourly sender owns lastRun, mode and note in the same doc, so we only ever merge our three fields in. */
+const EMAIL_SWITCHERS = ["Arron", "Lucia", "Florencia"];
+const emailsPaused = () => !!(S.meta.sender && S.meta.sender.emails === "paused");
+const canSwitchEmails = () => EMAIL_SWITCHERS.includes(S.me);
+async function setEmails(pause) {
+  if (!canSwitchEmails() || pause === emailsPaused()) return false;
+  const cur = before(S.meta, "sender") || {};
+  const sender = Object.assign({}, cur, { emails: pause ? "paused" : "on", emailsBy: S.me, emailsAt: new Date().toISOString() });
+  const ch = [{ path: "meta/sender", before: before(S.meta, "sender"), after: sender }];
+  if (pause) {
+    /* the queue that's already waiting doesn't go out: marked in the same single batch write */
+    const waiting = Object.values(S.notify).filter(n => n.emailed === false);
+    if (!window.confirm("Pause the Team Hub emails? " + waiting.length + " waiting notification" + (waiting.length === 1 ? "" : "s") + " won't be emailed. The bell keeps working.")) return false;
+    waiting.forEach(n => ch.push({ path: "notify/" + n.id, before: before(S.notify, n.id), after: Object.assign(before(S.notify, n.id), { emailed: true, emailSkipped: "paused" }) }));
+  }
+  /* turning back on: nothing is resent; only new notifications are saved with emailed:false again */
+  return commit(ch, pause ? "Paused Team Hub emails" : "Turned Team Hub emails back on", { skipGate: true, noUndo: true, noNotify: true, details: pause && ch.length > 1 ? (ch.length - 1) + " waiting not emailed" : "" });
+}
+function emailsPanel() {
+  const s = S.meta.sender || {}, paused = emailsPaused();
+  return '<div class="row" id="emailsSwitch" style="margin-top:10px;justify-content:space-between"><span><b>Team Hub emails: ' + (paused ? "Paused" : "On") + "</b>" +
+    (s.emailsBy ? ' <span class="small muted">· changed by ' + esc(s.emailsBy) + (s.emailsAt ? " " + esc(fmtTime(s.emailsAt)) : "") + "</span>" : "") + "</span>" +
+    (canSwitchEmails() ? '<button class="btn sm" type="button" data-emails="' + (paused ? "on" : "paused") + '">' + (paused ? "Turn emails back on" : "Pause emails") + "</button>" : "") + "</div>";
 }
 async function msNudge(taskId, msId) {
   const t = task(taskId), m = msOf(msId); if (!t || !m) return;
@@ -1958,7 +1986,7 @@ function vList() {
 function nHTML(n) {
   const t = n.taskId && task(n.taskId);
   const label = NOTICE_LABEL[n.type] || "Update";
-  return '<div class="nrow' + (n.read ? " read" : "") + '"><span class="dot" aria-hidden="true"></span><div style="min-width:0"><div class="small"><b>' + esc(label) + '</b> <span class="cc">' + esc(fmtTime(n.at)) + " · from " + esc(n.from) + (n.emailed ? " · emailed" : "") + "</span></div><div>" + linkify(n.text) + "</div>" +
+  return '<div class="nrow' + (n.read ? " read" : "") + '"><span class="dot" aria-hidden="true"></span><div style="min-width:0"><div class="small"><b>' + esc(label) + '</b> <span class="cc">' + esc(fmtTime(n.at)) + " · from " + esc(n.from) + (n.emailed && !n.emailSkipped ? " · emailed" : "") + "</span></div><div>" + linkify(n.text) + "</div>" +
     (t ? '<button class="btn ghost sm" type="button" data-task="' + t.id + '" data-readn="' + n.id + '">Open task</button>' : "") + "</div>" +
     (!n.read ? '<button class="btn sm" type="button" data-readn="' + n.id + '">Mark read</button>' : "<span></span>") + "</div>";
 }
@@ -1986,7 +2014,8 @@ function vMessages() {
     body = '<div class="row" style="justify-content:space-between;margin:0 0 8px"><span class="small muted">' + esc(kind[1]) + (kindUnread.length ? ": " + kindUnread.length + " unread" : "") + "</span>" + (kindUnread.length ? '<button class="btn sm" type="button" data-readall>Mark all read</button>' : "") + "</div>" +
       '<div class="panel">' + (inbox.length ? inbox.map(nHTML).join("") : '<div class="empty">' + (kind[0] === "all" ? "Nothing here yet. When someone gives you a task, tags you or nudges you, it shows up here." : "Nothing in " + kind[1] + ".") + "</div>") + "</div>";
   }
-  return '<div class="vhead"><div><h2>Messages</h2><p>Your inbox by type, the team chat and one-on-one chats. Tag someone with @ and they get it in their inbox and by email. For a specific task, comment on the task itself.</p></div></div>' + tabs + body;
+  return '<div class="vhead"><div><h2>Messages</h2><p>Your inbox by type, the team chat and one-on-one chats. Tag someone with @ and they get it in their inbox and by email. For a specific task, comment on the task itself.</p></div></div>' +
+    (emailsPaused() ? '<div class="livebar" id="emailsPausedNote" style="background:var(--warn-s);color:var(--warn);margin:0 0 12px">Email notifications are paused. Everything still shows here and in the bell.</div>' : "") + tabs + body;
 }
 
 function vFlags(pref) {
@@ -2343,8 +2372,8 @@ function vBackup() {
   return '<div class="vhead"><div><h2>History and backup</h2><p>Every change is recorded below. A deleted task is kept in full on its entry, and Arron, Lucia or Jo can bring it back with Restore. A full copy goes to the backup Google Sheet, which only Arron and Lucia can open.</p></div></div>' +
     '<div class="grid2"><div><div class="sec" style="margin-top:0">Recent changes</div><div class="panel log">' +
       (S.log.length ? S.log.slice(0, 100).map(l => '<div class="lrow"><span class="num small muted">' + esc((l.at || "").replace("T", " ").slice(0, 16)) + '</span><span class="small"><b>' + esc(l.by) + '</b></span><span>' + esc(l.action) + (l.details ? ' <span class="muted small">· ' + esc(l.details) + "</span>" : "") + restoreBtn(l) + "</span></div>").join("") : '<div class="empty">No changes yet.</div>') +
-    "</div></div><div>" + (lead ? "" : '<div class="panel pad"><h3 style="font-size:16px">Your work is saved live</h3><p class="small muted" style="margin:4px 0 0">Every change saves to the shared hub the moment you make it, and everyone sees the same up-to-date version. A full backup copy is also made automatically every hour. You don\'t need to do anything.</p></div>' + (S.meta.sender && S.meta.sender.lastRun ? '<p class="small muted" style="margin:10px 2px">Last automatic backup check ' + esc(fmtTime(S.meta.sender.lastRun)) + ".</p>" : "") + "</div></div>") + (!lead ? "" :
-    '<div class="panel pad"><h3 style="font-size:16px">Email and tracker sender</h3><p class="small muted" style="margin:4px 0 0">' + (sender && sender.lastRun ? "Last ran " + esc(fmtTime(sender.lastRun)) + (sender.note ? ". " + esc(sender.note) : "") + (sender.mode !== "live" ? " <b>Trial mode:</b> it only emails notifications from this hub. The morning digest, time trackers and Sheet backup start when the team switches over." : "") : "Hasn't run yet. It runs every hour on weekdays and emails notifications, fills the time trackers and backs up the hub.") + "</p></div>" +
+    "</div></div><div>" + (lead ? "" : '<div class="panel pad"><h3 style="font-size:16px">Your work is saved live</h3><p class="small muted" style="margin:4px 0 0">Every change saves to the shared hub the moment you make it, and everyone sees the same up-to-date version. A full backup copy is also made automatically every hour. You don\'t need to do anything.</p></div>' + (S.meta.sender && S.meta.sender.lastRun ? '<p class="small muted" style="margin:10px 2px">Last automatic backup check ' + esc(fmtTime(S.meta.sender.lastRun)) + ".</p>" : "") + '<div class="panel pad" style="margin-top:12px"><h3 style="font-size:16px">Email and tracker sender</h3>' + emailsPanel() + "</div></div></div>") + (!lead ? "" :
+    '<div class="panel pad"><h3 style="font-size:16px">Email and tracker sender</h3><p class="small muted" style="margin:4px 0 0">' + (sender && sender.lastRun ? "Last ran " + esc(fmtTime(sender.lastRun)) + (sender.note ? ". " + esc(sender.note) : "") + (sender.mode !== "live" ? " <b>Trial mode:</b> it only emails notifications from this hub. The morning digest, time trackers and Sheet backup start when the team switches over." : "") : "Hasn't run yet. It runs every hour on weekdays and emails notifications, fills the time trackers and backs up the hub.") + "</p>" + emailsPanel() + "</div>" +
     '<div class="panel pad" style="margin-top:12px"><h3 style="font-size:16px">Backup Sheet</h3><p class="small muted" style="margin:4px 0 10px">' + status + "</p>" +
       '<div class="row"><a class="btn" href="' + SHEET_URL + '" target="_blank" rel="noopener">Open Sheet</a></div>' +
       '<p class="small muted" style="margin:10px 0 0">The sender copies the whole hub to this Sheet every hour on weekdays, whenever something changed. To restore the hub from the Sheet, ask Claude.</p>' +
@@ -3048,6 +3077,7 @@ document.addEventListener("click", e => {
   }
   if ((x = q("[data-flagtask],[data-flagto]")) && !x.matches("select")) { closeDrawer(); go("flags", { type: x.dataset.flagtype || "blocker", task: x.dataset.flagtask || "", to: x.dataset.flagto || "Lucia" }); return; }
   if ((x = q("[data-readn]"))) { markRead([x.dataset.readn]); if (!x.dataset.task) return; }
+  if ((x = q("[data-emails]"))) { setEmails(x.dataset.emails === "paused"); return; }
   if ((x = q("[data-readall]"))) { const k = inboxKind(); markRead(myInbox().filter(n => !isDm(n) && k[2](n) && !n.read).map(n => n.id)); return; }
   if ((x = q("[data-ikind]"))) { S.inboxKind = x.dataset.ikind; S.msgMode = "inbox"; render(); return; }
   if ((x = q("[data-conv]"))) { S.chatWith = x.dataset.conv; S.msgMode = "chat"; render(); return; }
