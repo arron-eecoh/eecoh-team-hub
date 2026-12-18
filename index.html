@@ -260,6 +260,8 @@ label.f input::-webkit-date-and-time-value { text-align: left; min-height: 1.3em
 .rsrc { display: inline-block; margin-right: 12px; } .rsrc.ok b { color: var(--ok); } .rsrc.wait b { color: var(--warn); } .rsrc.bad b { color: var(--bad); }
 .rcfs { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px 10px; margin: 0 0 10px; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 6px 12px; }
 .rcfs legend { font-weight: 600; padding: 0 4px; }
+.pill.urgp { background: var(--bad-s); color: var(--bad); font-weight: 600; }
+.composer .urg { color: var(--bad); white-space: nowrap; }
 /* bell */
 .bellwrap { position: relative; display: inline-flex; }
 .bell { position: relative; padding: 4px 8px; }
@@ -918,8 +920,10 @@ async function queueNotify(list) {
     if (!n.to || n.to === S.me || !PEOPLE_ORDER.includes(n.to)) continue;
     const k = n.to + n.type + (n.taskId || ""); if (seen.has(k)) continue; seen.add(k);
     const id = uid("n"), doc = { to: n.to, type: n.type, taskId: n.taskId || "", text: n.text, from: S.me, at: new Date().toISOString(), read: false, emailed: false };
-    /* emails paused: still saved (bell and Messages unchanged), but marked so the sender has nothing to send */
-    if (emailsPaused()) { doc.emailed = true; doc.emailSkipped = "paused"; }
+    if (n.urgent) { doc.urgent = true; doc.text = "URGENT: " + n.text; }
+    /* emails paused: still saved (bell and Messages unchanged), but marked so the sender has nothing to send.
+       Nudges, flags and messages marked Urgent still go out (Lucia's ask, Dec 16-17). */
+    if (emailsPaused()) { if (emailsAnyway(doc)) doc.emailUrgent = true; else { doc.emailed = true; doc.emailSkipped = "paused"; } }
     applyLocal("notify/" + id, doc);
     try { await put("notify/" + id, doc); } catch (e) {}
     if (S.isOwner && ["assign", "mention", "nudge", "flag", "approval", "decision"].includes(n.type)) sendNow(id, doc);
@@ -941,6 +945,8 @@ async function sendNow(id, doc) {
 /* Team Hub emails on/off switch: meta/sender.emails is "on" (default when missing) or "paused".
    The hourly sender owns lastRun, mode and note in the same doc, so we only ever merge our three fields in. */
 const EMAIL_SWITCHERS = ["Arron", "Lucia", "Florencia"];
+const URGENT_TYPES = ["nudge", "flag"];
+const emailsAnyway = n => !!n.urgent || URGENT_TYPES.includes(n.type);
 const emailsPaused = () => !!(S.meta.sender && S.meta.sender.emails === "paused");
 const canSwitchEmails = () => EMAIL_SWITCHERS.includes(S.me);
 async function setEmails(pause) {
@@ -1696,12 +1702,12 @@ function manualFlagHTML(f) {
       : '<div class="fixes"><button class="btn sm ghost" type="button" data-reopen="' + f.id + '">Reopen</button></div>') + "</div>";
 }
 function cmtHTML(c) {
-  return '<div class="cmt"><span class="av av-' + cls(c.by) + '" aria-hidden="true">' + esc(initials(c.by)) + '</span><div><div class="who"><b>' + esc(c.by) + "</b><span>" + esc(fmtTime(c.at)) + "</span>" + (c.kind === "nudge" ? ' <span class="pill st-today">Nudge</span>' : "") + '</div><div class="txt">' + linkify(c.text) + "</div></div></div>";
+  return '<div class="cmt"><span class="av av-' + cls(c.by) + '" aria-hidden="true">' + esc(initials(c.by)) + '</span><div><div class="who"><b>' + esc(c.by) + "</b><span>" + esc(fmtTime(c.at)) + "</span>" + (c.kind === "nudge" ? ' <span class="pill st-today">Nudge</span>' : "") + (c.urgent ? ' <span class="pill urgp">Urgent</span>' : "") + '</div><div class="txt">' + linkify(c.text) + "</div></div></div>";
 }
 function fmtTime(isoStr) { if (!isoStr) return ""; const d = new Date(isoStr); if (isNaN(d)) return isoStr; return fmt(iso(d)) + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes()); }
 function composer(target, placeholder) {
   return '<form class="composer" data-compose="' + esc(target) + '"><textarea id="cmp-' + esc(target) + '" placeholder="' + esc(placeholder) + '" aria-label="Write a message"></textarea>' +
-    '<div class="row" style="justify-content:space-between"><span class="mchips"><span class="small muted">Tag:</span>' + PEOPLE_ORDER.filter(p => p !== S.me).map(p => '<button type="button" data-tagp="' + p + '" data-for="cmp-' + esc(target) + '">@' + p + "</button>").join("") + '</span><button class="btn pri sm" type="submit">Send</button></div></form>';
+    '<div class="row" style="justify-content:space-between"><span class="mchips"><span class="small muted">Tag:</span>' + PEOPLE_ORDER.filter(p => p !== S.me).map(p => '<button type="button" data-tagp="' + p + '" data-for="cmp-' + esc(target) + '">@' + p + "</button>").join("") + '</span><span class="row" style="gap:10px"><label class="tg small urg" title="Also emails the people this message goes to, even while Hub emails are paused"><input type="checkbox" name="urgent"> Urgent</label><button class="btn pri sm" type="submit">Send</button></span></div></form>';
 }
 
 /* ===================== views ===================== */
@@ -2013,7 +2019,7 @@ function vList() {
 function nHTML(n) {
   const t = n.taskId && task(n.taskId);
   const label = NOTICE_LABEL[n.type] || "Update";
-  return '<div class="nrow' + (n.read ? " read" : "") + '"><span class="dot" aria-hidden="true"></span><div style="min-width:0"><div class="small"><b>' + esc(label) + '</b> <span class="cc">' + esc(fmtTime(n.at)) + " · from " + esc(n.from) + (n.emailed && !n.emailSkipped ? " · emailed" : "") + "</span></div><div>" + linkify(n.text) + "</div>" +
+  return '<div class="nrow' + (n.read ? " read" : "") + '"><span class="dot" aria-hidden="true"></span><div style="min-width:0"><div class="small"><b>' + esc(label) + "</b>" + (n.urgent ? ' <span class="pill urgp">Urgent</span>' : "") + ' <span class="cc">' + esc(fmtTime(n.at)) + " · from " + esc(n.from) + (n.emailed && !n.emailSkipped ? " · emailed" : "") + "</span></div><div>" + linkify(n.text) + "</div>" +
     (t ? '<button class="btn ghost sm" type="button" data-task="' + t.id + '" data-readn="' + n.id + '">Open task</button>' : "") + "</div>" +
     (!n.read ? '<button class="btn sm" type="button" data-readn="' + n.id + '">Mark read</button>' : "<span></span>") + "</div>";
 }
@@ -2042,7 +2048,7 @@ function vMessages() {
       '<div class="panel">' + (inbox.length ? inbox.map(nHTML).join("") : '<div class="empty">' + (kind[0] === "all" ? "Nothing here yet. When someone gives you a task, tags you or nudges you, it shows up here." : "Nothing in " + kind[1] + ".") + "</div>") + "</div>";
   }
   return '<div class="vhead"><div><h2>Messages</h2><p>Your inbox by type, the team chat and one-on-one chats. Tag someone with @ and they get it in their inbox and by email. For a specific task, comment on the task itself.</p></div></div>' +
-    (emailsPaused() ? '<div class="livebar" id="emailsPausedNote" style="background:var(--warn-s);color:var(--warn);margin:0 0 12px">Email notifications are paused. Everything still shows here and in the bell.</div>' : "") + tabs + body;
+    (emailsPaused() ? '<div class="livebar" id="emailsPausedNote" style="background:var(--warn-s);color:var(--warn);margin:0 0 12px">Email notifications are paused, except nudges, flags and messages marked Urgent. Everything still shows here and in the bell.</div>' : "") + tabs + body;
 }
 
 function vFlags(pref) {
@@ -3056,7 +3062,7 @@ function renderBell() {
   if (!S.bellOpen) { root.innerHTML = ""; return; }
   const list = bellList().slice(0, 25);
   root.innerHTML = '<div class="bellpanel" role="dialog" aria-label="Notifications"><div class="bphead"><b>Notifications</b>' + (n ? '<button class="btn sm" type="button" data-bellall>Mark all read</button>' : "") + "</div>" +
-    (list.length ? list.map(x => '<button type="button" class="bprow' + (x.read ? " read" : "") + '" data-bellgo="' + x.id + '"><span class="bd" aria-hidden="true"></span><span style="min-width:0"><span class="small"><b>' + esc(NOTICE_LABEL[x.type] || "Update") + '</b> <span class="cc">' + esc(fmtTime(x.at)) + (x.from ? " · " + esc(x.from) : "") + '</span></span><span class="bt">' + esc(x.text) + "</span></span></button>").join("") : '<div class="empty">No notifications yet.</div>') +
+    (list.length ? list.map(x => '<button type="button" class="bprow' + (x.read ? " read" : "") + '" data-bellgo="' + x.id + '"><span class="bd" aria-hidden="true"></span><span style="min-width:0"><span class="small"><b>' + esc(NOTICE_LABEL[x.type] || "Update") + "</b>" + (x.urgent ? ' <span class="pill urgp">Urgent</span>' : "") + ' <span class="cc">' + esc(fmtTime(x.at)) + (x.from ? " · " + esc(x.from) : "") + '</span></span><span class="bt">' + esc(x.text) + "</span></span></button>").join("") : '<div class="empty">No notifications yet.</div>') +
     '<div class="bpfoot"><button class="btn sm ghost" type="button" data-bellmsgs>Open Messages</button></div></div>';
 }
 function bellGo(id) {
@@ -3160,17 +3166,20 @@ function bindForms() {
 function sendComment(target, ta) {
   const text = ta.value.trim(); if (!text) return;
   const ms = parseMentions(text), id = uid("c"), dm = isDmTarget(target), t = target !== "chat" && !dm && task(target);
+  const ub = ta.form && ta.form.elements.urgent, urgent = !!(ub && ub.checked); if (ub) ub.checked = false;
   const notes = ms.map(p => ({ to: p, type: "mention", taskId: t ? t.id : "", text: S.me + (t ? " on \"" + t.item + "\"" : dm ? " in a one-on-one chat" : " in team chat") + ": " + text }));
   if (dm) {
     const other = dmOther(target); if (!other) return;
     notes.push({ to: other, type: "dm", text: S.me + ": " + text }); ta.value = "";
-    commit([{ path: "comments/" + id, before: null, after: { target, by: S.me, text, at: new Date().toISOString(), mentions: ms } }], "Sent " + other + " a message", { noUndo: true, noLog: true, toast: false, notify: notes });
+    if (urgent) notes.forEach(n => { n.urgent = true; });
+    commit([{ path: "comments/" + id, before: null, after: Object.assign({ target, by: S.me, text, at: new Date().toISOString(), mentions: ms }, urgent ? { urgent: true } : {}) }], "Sent " + other + " a message", { noUndo: true, noLog: true, toast: false, notify: notes });
     return;
   }
   if (t && t.owner && !ms.includes(t.owner)) notes.push({ to: t.owner, type: "comment", taskId: t.id, text: S.me + " commented on \"" + t.item + "\": " + text });
   if (t) (t.watchers || []).forEach(p => { if (p !== S.me && p !== t.owner && !ms.includes(p)) notes.push({ to: p, type: "comment", taskId: t.id, text: S.me + " commented on \"" + t.item + "\" (you follow it): " + text }); });
   ta.value = "";
-  commit([{ path: "comments/" + id, before: null, after: { target, by: S.me, text, at: new Date().toISOString(), mentions: ms } }], t ? "Commented on " + t.item : "Posted in team chat", { noUndo: true, toast: false, notify: notes }).then(ok => { if (ok && t && S.drawer === t.id && !S.drawerDirty) openTask(t.id); });
+  if (urgent) notes.forEach(n => { n.urgent = true; });
+  commit([{ path: "comments/" + id, before: null, after: Object.assign({ target, by: S.me, text, at: new Date().toISOString(), mentions: ms }, urgent ? { urgent: true } : {}) }], t ? "Commented on " + t.item : "Posted in team chat", { noUndo: true, toast: false, notify: notes }).then(ok => { if (ok && t && S.drawer === t.id && !S.drawerDirty) openTask(t.id); });
 }
 
 /* ===================== events ===================== */
