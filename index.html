@@ -233,6 +233,33 @@ label.f input::-webkit-date-and-time-value { text-align: left; min-height: 1.3em
 .lrow:first-child { border-top: 0; }
 @media (max-width: 600px) { .lrow { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
 
+/* reporting */
+.ranswer { font-size: 17px; line-height: 1.5; margin-bottom: 12px; border-left: 4px solid var(--accent); }
+.rkpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.rkpi .rbig { font: 600 28px var(--mono); margin: 2px 0; }
+.rkpi .rbig.ok { color: var(--ok); } .rkpi .rbig.warn { color: var(--warn); } .rkpi .rbig.bad { color: var(--bad); }
+.rkpi .up { color: var(--ok); } .rkpi .down { color: var(--bad); }
+.rgrid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: 12px; }
+.rcard h3 { font-size: 16px; margin: 0 0 4px; display: flex; align-items: center; gap: 8px; }
+.rsay { margin: 0 0 8px; color: var(--muted); font-size: 14px; }
+.rchart { width: 100%; height: auto; display: block; }
+.rchart .rgrid { stroke: var(--line); stroke-width: 1; }
+.rchart .rzero { stroke: var(--muted); stroke-width: 1.2; }
+.rchart .rax { font: 11px var(--mono); fill: var(--muted); }
+.rchart .rlab { font: 600 12px var(--mono); }
+.rleg { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); margin-bottom: 2px; }
+.rleg i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.rleg i.dash { background: none; border-top: 2px dashed; height: 0; width: 14px; border-radius: 0; vertical-align: 3px; }
+.rflow { display: grid; gap: 6px; }
+.rfrow { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(60px, 1fr) auto; gap: 10px; align-items: center; font-size: 14px; }
+.rfrow .rfbar { height: 10px; background: var(--surface2); border-radius: 5px; overflow: hidden; }
+.rfrow .rfbar i { display: block; height: 100%; border-radius: 5px; }
+.rfrow.tot { border-top: 1px solid var(--line); padding-top: 6px; font-weight: 600; }
+.rcm { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
+.rcm .thread { margin: 8px 0; }
+.rsrc { display: inline-block; margin-right: 12px; } .rsrc.ok b { color: var(--ok); } .rsrc.wait b { color: var(--warn); } .rsrc.bad b { color: var(--bad); }
+.rcfs { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px 10px; margin: 0 0 10px; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 6px 12px; }
+.rcfs legend { font-weight: 600; padding: 0 4px; }
 /* bell */
 .bellwrap { position: relative; display: inline-flex; }
 .bell { position: relative; padding: 4px 8px; }
@@ -1681,7 +1708,7 @@ function composer(target, placeholder) {
 const VIEWS = [
   { id: "today", name: "Today" }, { id: "schedule", name: "Schedule" }, { id: "load", name: "Team load" },
   { id: "board", name: "Board" }, { id: "list", name: "All tasks" }, { id: "messages", name: "Messages" }, { id: "approvals", name: "Approvals" },
-  { id: "flags", name: "Flags" }, { id: "ideas", name: "Ideas" }, { id: "hours", name: "Hours" }, { id: "dash", name: "Dashboards", owner: true }, { id: "feedback", name: "Feedback" }, { id: "backup", name: "History & backup" }
+  { id: "flags", name: "Flags" }, { id: "ideas", name: "Ideas" }, { id: "hours", name: "Hours" }, { id: "reports", name: "Reporting" }, { id: "dash", name: "Dashboards", owner: true }, { id: "feedback", name: "Feedback" }, { id: "backup", name: "History & backup" }
 ];
 
 function vToday() {
@@ -2702,6 +2729,169 @@ function entryChecks(e) {
   if (e.method === "timer-fixed") out.push("timer left running, end time typed in");
   return out;
 }
+/* ---------- Reporting: live dashboards inside the Hub (TWWS Profit & Stock first) ----------
+   Data: docs reports/twws, saved by the daily Netlify job (netlify/lib/reports-sync.mjs) or, before the keys
+   are in, by a snapshot Claude loads. Fixed costs: meta/reportCosts, edited by Arron, Lucia and Jo.
+   Every number marked "estimated" comes from these costs, not from an invoice. */
+const REPORT_TABS = [
+  { id: "twws", name: "TWWS Profit & Stock", live: true },
+  { id: "email", name: "Email (Klaviyo)", needs: "a read-only Klaviyo key", what: "List size and growth, open rate, click rate, unsubscribes and revenue per email." },
+  { id: "web", name: "Website", needs: "the Shopify key (same one as TWWS), plus Clarity for the landing page", what: "Visitors, where they come from, conversion rate, and visits from book.eecoh.ca." },
+  { id: "ai", name: "ChatGPT & AI", needs: "the Shopify key", what: "Visits and sales that come from ChatGPT and other AI assistants." }
+];
+const REPORT_COSTS_DEFAULT = { book_cost_cad: 2.8, ca_inbound: 2856, ca_inbound_done_at: 4454, ca_pick: 0.25, ca_proc: 3.25, ca_box: 2.88, ca_mailer: 1.04, ca_ship: 11.56,
+  us_pick_usd: 4, us_post_usd: 4.39, us_post_extra_usd: 0.74, fx_usd_to_cad: 1.4219, pay_pct: 0.029, pay_fixed: 0.3, storage_month_cad: 76.5, team_monthly_usd: 1800, lead_weeks: 13, safety_weeks: 4 };
+const REPORT_COST_FIELDS = [
+  ["Book", [["book_cost_cad", "Print + freight per book (CAD)"], ["ca_inbound", "Inbound freight to Envoy, total (CAD)"], ["ca_inbound_done_at", "Books that freight covers"]]],
+  ["Canada (Envoy)", [["ca_proc", "Order processing, per order (CAD)"], ["ca_pick", "Pick, per book (CAD)"], ["ca_mailer", "Mailer, 1-book orders (CAD)"], ["ca_box", "Box, 2+ book orders (CAD)"], ["ca_ship", "Postage, per order (CAD)"]]],
+  ["US (East)", [["us_pick_usd", "Pick and pack, per order (USD)"], ["us_post_usd", "Postage, per order (USD)"], ["us_post_extra_usd", "Postage, each extra book (USD)"]]],
+  ["Money", [["fx_usd_to_cad", "USD to CAD"], ["pay_pct", "Payment fee, % of order (0.029 = 2.9%)"], ["pay_fixed", "Payment fee, per order (CAD)"]]],
+  ["Monthly", [["team_monthly_usd", "Team pay for TWWS (USD a month)"], ["storage_month_cad", "Storage (CAD a month)"]]],
+  ["Reorder", [["lead_weeks", "Weeks from order to books in the warehouse"], ["safety_weeks", "Safety weeks to keep"]]]
+];
+const reportCosts = () => Object.assign({}, REPORT_COSTS_DEFAULT, (S.meta.reportCosts && S.meta.reportCosts.values) || {});
+const canEditCosts = () => LEADS.includes(S.me);
+const canRefreshReports = () => LEADS.includes(S.me) || S.me === "Florencia";
+const cad = (n, d) => (n < 0 ? "−" : "") + "$" + Math.abs(n).toLocaleString("en-CA", { minimumFractionDigits: d == null ? 2 : d, maximumFractionDigits: d == null ? 2 : d });
+const mondayOf = isoD => { const d = pd(isoD); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return iso(d); };
+const weekLabel = w => { const a = pd(w), b = pd(w); b.setDate(b.getDate() + 6); return a.toLocaleDateString("en-CA", { month: "short", day: "numeric" }) + "–" + (a.getMonth() === b.getMonth() ? b.getDate() : b.toLocaleDateString("en-CA", { month: "short", day: "numeric" })); };
+
+/* the numbers behind the TWWS dashboard */
+function twwsModel(rep, C) {
+  const fx = C.fx_usd_to_cad, thisMon = mondayOf(REAL_TODAY), ads = rep.ads || null, hasAds = !!(ads && Object.keys(ads).length);
+  const fixedWeek = C.team_monthly_usd * fx * 12 / 52 + C.storage_month_cad * 12 / 52;
+  const weeks = (rep.weeks || []).filter(w => w.week < thisMon).map(w => {
+    const z = { books: 0, sales: 0, ship: 0, orders: 0 }, ca = w.ca || z, us = w.us || z, ot = w.other || z;
+    const books = ca.books + us.books + ot.books, orders = ca.orders + us.orders + ot.orders, price = ca.sales + us.sales + ot.sales, ship = ca.ship + us.ship + ot.ship;
+    const book = books * C.book_cost_cad;
+    const fulCa = ca.orders ? ca.orders * (C.ca_proc + C.ca_ship + (ca.books / ca.orders > 1.25 ? C.ca_box : C.ca_mailer)) + ca.books * (C.ca_pick + (C.ca_inbound_done_at ? C.ca_inbound / C.ca_inbound_done_at : 0)) : 0;
+    const fulUs = us.orders ? (us.orders * (C.us_pick_usd + C.us_post_usd) + Math.max(0, us.books - us.orders) * C.us_post_extra_usd) * fx : 0;
+    const fees = (price + ship) * C.pay_pct + orders * C.pay_fixed;
+    const adSpend = hasAds ? ((ads[w.week] && ads[w.week].spend) || 0) : null;
+    const beforeAds = price + ship - book - fulCa - fulUs - fees - fixedWeek;
+    return { week: w.week, books, orders, ca: ca.books, us: us.books, other: ot.books, price, ship, book, ful: fulCa + fulUs, fees, fixed: fixedWeek, ads: adSpend,
+      beforeAds, profit: adSpend == null ? null : beforeAds - adSpend, perBook: books ? (adSpend == null ? beforeAds : beforeAds - adSpend) / books : 0,
+      breakEven: books ? beforeAds / books : 0, adPerBook: books && adSpend != null ? adSpend / books : null, perOrder: orders ? books / orders : 0 };
+  });
+  const last = weeks[weeks.length - 1] || null, prev = weeks[weeks.length - 2] || null, last4 = weeks.slice(-4);
+  const sum = k => last4.reduce((s, w) => s + (w[k] || 0), 0), b4 = sum("books");
+  const per = k => b4 ? sum(k) / b4 : 0;
+  const breakdown = b4 ? [["What buyers paid for the book", per("price")], ["Shipping buyers paid", per("ship")], ["Printing and freight", -per("book")], ["Packing and postage", -per("ful")], ["Payment fees", -per("fees")], ["Team pay and storage", -per("fixed")]].concat(hasAds ? [["Ads", -per("ads")]] : []) : [];
+  const sh = rep.shopify || {}, sheet = rep.sheet || null, sold = rep.sold || {};
+  const onHand = sh.onHand || 0, avg = b4 ? b4 / last4.length : 0, weeksLeft = avg ? onHand / avg : null;
+  let reorderBy = null; if (weeksLeft != null) { const d = pd(REAL_TODAY); d.setDate(d.getDate() + Math.floor((weeksLeft - C.lead_weeks - C.safety_weeks) * 7)); reorderBy = iso(d); }
+  const wh = sheet ? { envoy: sheet.envoyReceived - sheet.envoyOutside - (sold.ca || 0), east: sheet.eastReceived - sheet.eastOutside - (sold.us || 0), unassigned: sold.other || 0 } : null;
+  return { weeks, last, prev, hasAds, breakdown, profitPerBook4: b4 ? breakdown.reduce((s, x) => s + x[1], 0) : null, onHand, committed: sh.committed || 0, avg, weeksLeft, reorderBy, wh };
+}
+const fmtY = d => pd(d).toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric" });
+const healthWord = v => v == null ? "" : v >= 3 ? "healthy" : v >= 0 ? "thin" : "losing money";
+
+/* small SVG charts (no library): line and stacked bars, with a label on the last point */
+function svgChart(labels, series, o) {
+  o = o || {}; const W = 640, H = 210, L = 46, R = 74, T = 14, B = 28, all = [].concat(...series.map(s => s.values.filter(v => v != null)));
+  if (!labels.length || !all.length) return '<div class="empty">No full weeks yet.</div>';
+  const stackTop = o.stack ? labels.map((_, i) => series.reduce((s, x) => s + (x.values[i] || 0), 0)) : [];
+  let lo = Math.min(0, ...all, ...(o.lines || []).map(x => x.value)), hi = Math.max(...(o.stack ? stackTop : all), ...(o.lines || []).map(x => x.value));
+  if (hi === lo) hi = lo + 1; const pad = (hi - lo) * 0.08; hi += pad; if (lo < 0) lo -= pad;
+  const x = i => L + (labels.length === 1 ? (W - L - R) / 2 : i * (W - L - R) / (labels.length - 1)), y = v => T + (hi - v) * (H - T - B) / (hi - lo);
+  const fmtV = v => o.money ? cad(v, Math.abs(v) < 100 ? 2 : 0) : (Math.round(v * 10) / 10).toLocaleString("en-CA");
+  const ticks = [lo, (lo + hi) / 2, hi].map(v => '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '" class="rgrid"/><text x="' + (L - 6) + '" y="' + (y(v) + 4) + '" class="rax" text-anchor="end">' + esc(fmtV(v)) + "</text>").join("");
+  const zero = lo < 0 ? '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(0) + '" y2="' + y(0) + '" class="rzero"/>' : "";
+  const step = Math.max(1, Math.ceil(labels.length / 6)), xl = labels.map((l, i) => i % step && i !== labels.length - 1 ? "" : '<text x="' + x(i) + '" y="' + (H - 8) + '" class="rax" text-anchor="middle">' + esc(pd(l).toLocaleDateString("en-CA", { month: "short", day: "numeric" })) + "</text>").join("");
+  let marks = "";
+  if (o.stack) {
+    const bw = Math.min(34, (W - L - R) / labels.length * 0.6), base = labels.map(() => 0);
+    series.forEach(s => { s.values.forEach((v, i) => { if (!v) return; const y0 = y(base[i]), y1 = y(base[i] + v); marks += '<rect x="' + (x(i) - bw / 2) + '" y="' + y1 + '" width="' + bw + '" height="' + Math.max(0, y0 - y1) + '" fill="' + s.color + '" rx="2"><title>' + esc(weekLabel(labels[i]) + ": " + s.name + " " + v) + "</title></rect>"; base[i] += v; }); });
+  } else {
+    series.forEach(s => { const pts = s.values.map((v, i) => v == null ? null : [x(i), y(v)]).filter(Boolean); if (!pts.length) return;
+      marks += '<polyline fill="none" stroke="' + s.color + '" stroke-width="2.5"' + (s.dash ? ' stroke-dasharray="5 4"' : "") + ' points="' + pts.map(p => p.join(",")).join(" ") + '"/>' +
+        s.values.map((v, i) => v == null ? "" : '<circle cx="' + x(i) + '" cy="' + y(v) + '" r="3" fill="' + s.color + '"><title>' + esc(weekLabel(labels[i]) + ": " + s.name + " " + fmtV(v)) + "</title></circle>").join("");
+      const lv = s.values[s.values.length - 1]; if (lv != null) marks += '<text x="' + (W - R + 6) + '" y="' + (y(lv) + 4) + '" class="rlab" fill="' + s.color + '">' + esc(fmtV(lv)) + "</text>"; });
+  }
+  (o.lines || []).forEach(l => { marks += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(l.value) + '" y2="' + y(l.value) + '" stroke="' + l.color + '" stroke-dasharray="6 4" stroke-width="1.5"/><text x="' + (W - R + 6) + '" y="' + (y(l.value) + 4) + '" class="rlab" fill="' + l.color + '">' + esc(l.name) + "</text>"; });
+  const legend = series.length > 1 || (o.lines || []).length ? '<div class="rleg">' + series.map(s => '<span><i style="background:' + s.color + '"></i>' + esc(s.name) + "</span>").concat((o.lines || []).map(l => '<span><i class="dash" style="border-color:' + l.color + '"></i>' + esc(l.name) + "</span>")).join("") + "</div>" : "";
+  return legend + '<svg class="rchart" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(o.aria || "") + '">' + ticks + zero + marks + xl + "</svg>";
+}
+function reportCard(key, title, say, body, est) {
+  const target = "report:twws:" + key, cm = commentsOn(target), open = S.repOpen === key;
+  return '<section class="panel pad rcard" id="rc-' + key + '"><h3>' + esc(title) + (est ? ' <span class="pill sm" title="Uses the cost settings, not invoices">estimated</span>' : "") + "</h3>" + (say ? '<p class="rsay">' + say + "</p>" : "") + body +
+    '<div class="rcm"><button class="btn sm ghost" type="button" data-repcm="' + key + '" aria-expanded="' + open + '">' + (cm.length ? "Comments (" + cm.length + ")" : "Comment") + "</button>" +
+    (open ? '<div class="thread">' + cm.map(cmtHTML).join("") + "</div>" + composer(target, "Ask for another number, or comment on this chart. @tag someone.") : "") + "</div></section>";
+}
+function srcLine(rep) {
+  const st = rep.status || {}, names = { shopify: "Shopify", meta: "Meta Ads", sheet: "Stock tracker" };
+  return Object.keys(names).map(k => { const s = st[k] || { state: "waiting" };
+    const t = s.state === "ok" ? (rep.source === "snapshot" ? "snapshot " + fmtTime(s.at) : "updated " + fmtTime(s.at)) : s.state === "error" ? "couldn't update: " + (s.note || "") : "waiting for Arron's key";
+    return '<span class="rsrc ' + (s.state === "ok" ? "ok" : s.state === "error" ? "bad" : "wait") + '" title="' + esc(s.note || "") + '"><b>' + names[k] + "</b> " + esc(t) + "</span>"; }).join("");
+}
+function vReports() {
+  const tab = REPORT_TABS.find(t => t.id === S.repTab) || REPORT_TABS[0];
+  const tabs = '<div class="convs" role="tablist" aria-label="Dashboards" style="margin-bottom:12px">' + REPORT_TABS.map(t => '<button type="button" role="tab" data-reptab="' + t.id + '"' + (t === tab ? ' class="on" aria-selected="true"' : ' aria-selected="false"') + ">" + esc(t.name) + (t.live ? "" : ' <span class="small muted">· soon</span>') + "</button>").join("") + "</div>";
+  const head = '<div class="vhead"><div><h2>Reporting</h2><p>One dashboard per topic: answer first, a few key numbers against a target, week-by-week trends (full weeks only) and what to do next. Comment on any chart to ask for another number.</p></div></div>';
+  if (!tab.live) return head + tabs + '<div class="panel pad"><h3>' + esc(tab.name) + '</h3><p>' + esc(tab.what) + '</p><p class="small muted">Comes next, in the same format. Needs ' + esc(tab.needs) + ".</p></div>";
+  const rep = S.reports && S.reports.twws;
+  const tools = '<div class="row" style="gap:8px;margin:-4px 0 12px;flex-wrap:wrap">' + (rep ? '<span class="small">' + srcLine(rep) + "</span>" : "") + '<span style="flex:1"></span>' +
+    (canRefreshReports() ? '<button class="btn sm" type="button" data-reprefresh>Refresh now</button>' : "") + '<button class="btn sm" type="button" data-repcosts>' + (canEditCosts() ? "Cost settings" : "See cost settings") + "</button></div>";
+  if (!rep || !(rep.weeks || []).length) return head + tabs + tools + '<div class="panel pad"><p>No numbers yet. They load every morning once Arron adds the read-only keys (task "Hub reporting: create read-only keys").</p></div>';
+  const C = reportCosts(), M = twwsModel(rep, C), L = M.last, P = M.prev, labels = M.weeks.map(w => w.week);
+  const vs = (a, b, money) => b == null || a == null ? "" : '<span class="' + (a >= b ? "up" : "down") + '">' + (a >= b ? "▲ " : "▼ ") + (money ? cad(Math.abs(a - b)) : Math.abs(a - b)) + " vs the week before</span>";
+  const answer = L ? (M.hasAds ? "Last week (" + weekLabel(L.week) + ") each book made " + cad(L.perBook) + " after ads, so the book is <b>" + healthWord(L.perBook) + "</b>." : "Before ad spend, each book made " + cad(L.perBook) + " last week (" + weekLabel(L.week) + "), so the book is <b>" + healthWord(L.perBook) + "</b> before ads. Ad spend shows once Meta is connected.") +
+    (M.reorderBy ? " Stock lasts about " + Math.round(M.weeksLeft) + " weeks at this pace: " + (M.reorderBy <= REAL_TODAY ? "<b>reorder from China now</b>." : "reorder from China by <b>" + fmtY(M.reorderBy) + "</b>.") : "") : "";
+  const kpi = (label, val, sub, cls) => '<div class="panel pad rkpi"><div class="small muted">' + esc(label) + '</div><div class="rbig ' + (cls || "") + '">' + val + '</div><div class="small">' + (sub || "") + "</div></div>";
+  const kpis = '<div class="rkpis">' +
+    kpi("Profit per book, last week" + (M.hasAds ? "" : " (before ads)"), L ? cad(L.perBook) : "—", P ? vs(L.perBook, P.perBook, true) : "", L && L.perBook < 0 ? "bad" : L && L.perBook < 3 ? "warn" : "ok") +
+    kpi("Books sold, last week", L ? L.books : "—", P ? vs(L.books, P.books) : "") +
+    kpi("Ad spend per book vs break-even", M.hasAds && L ? cad(L.adPerBook) : "—", M.hasAds && L ? "Break-even " + cad(L.breakEven) : "Waiting for the Meta key. Break-even now: " + (L ? cad(L.breakEven) : "—"), M.hasAds && L && L.adPerBook > L.breakEven ? "bad" : "") +
+    kpi("Books in stock", M.onHand.toLocaleString("en-CA"), M.reorderBy ? "Reorder by " + fmtY(M.reorderBy) : "", M.reorderBy && M.reorderBy <= addWork(REAL_TODAY, 10) ? "warn" : "") + "</div>";
+  const cards = [
+    reportCard("profit", M.hasAds ? "Profit per week" : "Profit per week, before ads", L ? "Last week: " + cad(M.hasAds ? L.profit : L.beforeAds, 0) + " on " + L.books + " books." : "", svgChart(labels, [{ name: M.hasAds ? "Profit" : "Profit before ads", values: M.weeks.map(w => M.hasAds ? w.profit : w.beforeAds), color: "var(--accent)" }], { money: true, aria: "Profit per week" }), true),
+    reportCard("money", "Where each book's money goes", M.profitPerBook4 != null ? "Average of the last 4 full weeks: " + cad(M.profitPerBook4) + " left per book" + (M.hasAds ? "." : " before ads.") : "",
+      '<div class="rflow">' + M.breakdown.map(([k, v]) => '<div class="rfrow"><span>' + esc(k) + '</span><span class="rfbar"><i style="width:' + Math.min(100, Math.abs(v) / (M.breakdown[0][1] || 1) * 100) + "%;background:" + (v < 0 ? "var(--bad)" : "var(--ok)") + '"></i></span><b class="num">' + (v < 0 ? "− " : "+ ") + cad(Math.abs(v)) + "</b></div>").join("") +
+      '<div class="rfrow tot"><span>Left per book</span><span></span><b class="num">' + cad(M.profitPerBook4 || 0) + "</b></div></div>", true),
+    reportCard("books", "Books sold per week: US vs Canada", L ? "Last week: " + L.us + " to the US, " + L.ca + " to Canada" + (L.other ? ", " + L.other + " without a shipping country (pop-ups, pickups)" : "") + "." : "",
+      svgChart(labels, [{ name: "Canada", values: M.weeks.map(w => w.ca), color: "var(--p-arron)" }, { name: "US", values: M.weeks.map(w => w.us), color: "var(--p-luciana)" }, { name: "No country", values: M.weeks.map(w => w.other), color: "var(--p-none)" }], { stack: true, aria: "Books sold per week" })),
+    reportCard("perorder", "Books per order", L ? "Last week: " + (Math.round(L.perOrder * 100) / 100) + " books per order." : "", svgChart(labels, [{ name: "Books per order", values: M.weeks.map(w => Math.round(w.perOrder * 100) / 100), color: "var(--p-lucia)" }], { aria: "Books per order" })),
+    reportCard("ads", "Ad spend per book vs break-even", M.hasAds ? "Above the dashed line, a book loses money after ads." : "Ad spend shows here once Meta is connected. The dashed line is the most we can spend on ads per book and still break even.",
+      svgChart(labels, M.hasAds ? [{ name: "Ad spend per book", values: M.weeks.map(w => w.adPerBook), color: "var(--bad)" }, { name: "Break-even", values: M.weeks.map(w => w.breakEven), color: "var(--ok)", dash: true }] : [{ name: "Break-even per book", values: M.weeks.map(w => w.breakEven), color: "var(--ok)", dash: true }], { money: true, aria: "Ad spend per book against break-even" }), true),
+    reportCard("stock", "Stock and reorder", M.reorderBy ? "Selling about " + Math.round(M.avg) + " books a week (last 4 full weeks), the " + M.onHand.toLocaleString("en-CA") + " books last about " + Math.round(M.weeksLeft) + " weeks. With " + C.lead_weeks + " weeks to get books from China and " + C.safety_weeks + " safety weeks, reorder by " + fmtY(M.reorderBy) + "." : "",
+      '<div class="rflow">' + (M.wh ? [["Envoy (Canada)", M.wh.envoy], ["East (US)", M.wh.east]].map(([k, v]) => '<div class="rfrow"><span>' + k + '</span><span class="rfbar"><i style="width:' + Math.min(100, v / Math.max(1, M.onHand) * 100) + '%;background:var(--accent)"></i></span><b class="num">' + v.toLocaleString("en-CA") + "</b></div>").join("") +
+        '<p class="small muted" style="margin:6px 0 0">Per warehouse: books received minus sales outside the store (stock tracker) minus books shipped to that country (Shopify)' + (M.wh.unassigned ? "; " + M.wh.unassigned + " books sold without a country aren't split" : "") + ". Shopify's total on hand: " + M.onHand.toLocaleString("en-CA") + (M.committed ? " (" + M.committed + " waiting to ship)" : "") + ".</p>" : '<p class="small muted">Per-warehouse numbers show once the stock tracker is connected.</p>') + "</div>", !!M.wh)
+  ].join("");
+  return head + tabs + tools + '<div class="panel pad ranswer">' + answer + "</div>" + kpis + '<div class="rgrid2">' + cards + "</div>" +
+    '<p class="small muted" style="margin-top:12px">Full weeks only (Monday to Sunday), so a partial week never looks like a drop. Money in CAD. "Estimated" numbers use the cost settings; keep them up to date when an invoice or rate changes.</p>';
+}
+function openReportCosts() {
+  const C = reportCosts(), ed = canEditCosts(), m = S.meta.reportCosts || {};
+  document.getElementById("modalRoot").innerHTML = '<div class="scrim" data-mclose style="z-index:21"></div><div class="modal wide" role="dialog" aria-modal="true" aria-labelledby="rcT"><h2 id="rcT">Cost settings</h2>' +
+    '<p class="small muted" style="margin:4px 0 10px">These feed every "estimated" number in Reporting. ' + (ed ? "Update them when an invoice or rate changes." : "Arron, Lucia or Jo can change them.") + (m.by ? " Last changed by " + esc(m.by) + " " + esc(fmtTime(m.at)) + "." : " Starting values come from Arron's TWWS dashboard (Dec 6).") + "</p>" +
+    '<form id="rcForm">' + REPORT_COST_FIELDS.map(([g, fs]) => '<fieldset class="rcfs"><legend>' + esc(g) + "</legend>" + fs.map(([k, l]) => '<label class="f">' + esc(l) + '<input type="number" step="any" min="0" name="' + k + '" value="' + esc(String(C[k])) + '"' + (ed ? "" : " disabled") + "></label>").join("") + "</fieldset>").join("") +
+    '<div class="row" style="margin-top:10px">' + (ed ? '<button class="btn pri" type="submit">Save</button>' : "") + '<button class="btn ghost" type="button" data-mclose>' + (ed ? "Cancel" : "Close") + "</button></div></form></div>";
+  const f = document.getElementById("rcForm");
+  f.addEventListener("submit", async e => {
+    e.preventDefault(); if (!canEditCosts()) return;
+    const values = {}; let bad = "";
+    REPORT_COST_FIELDS.forEach(([, fs]) => fs.forEach(([k, l]) => { const v = parseFloat(f.elements[k].value); if (!Number.isFinite(v) || v < 0) bad = bad || l; values[k] = v; }));
+    if (bad) { toast("Check: " + bad); return; }
+    const after = { values, by: S.me, at: new Date().toISOString() };
+    await commit([{ path: "meta/reportCosts", before: before(S.meta, "reportCosts"), after }], "Updated the Reporting cost settings", { skipGate: true, noNotify: true });
+    closeModal(); toast("Cost settings saved");
+  });
+}
+async function refreshReports(btn) {
+  if (!canRefreshReports()) return;
+  if (btn) { btn.disabled = true; btn.textContent = "Refreshing…"; }
+  let msg = "Updated.";
+  try {
+    const s = window.HUB_SB && (await window.HUB_SB.auth.getSession()).data.session;
+    const r = await fetch("/.netlify/functions/reports-refresh", { method: "POST", headers: { authorization: "Bearer " + (s ? s.access_token : "") } });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 503 || r.status === 404) msg = "Refresh starts working once Arron adds the keys.";
+    else if (!r.ok) msg = j.error || "Some sources couldn't update. See the line above the charts.";
+  } catch (e) { msg = "Couldn't reach the refresh. Try again in a minute."; }
+  if (btn) { btn.disabled = false; btn.textContent = "Refresh now"; }
+  toast(msg);
+}
+
 function vDash() {
   const R = dashRange(), all = Object.values(S.time).filter(e => TEAM.includes(e.person) && e.date >= R.a && e.date <= R.b);
   const list = all.filter(e => !e.running && !e.deleted), gone = all.filter(e => e.deleted);
@@ -2919,7 +3109,7 @@ function render() {
   /* keep the reader where they are: page scroll and every inner scroller (lists, tables, board) survive a redraw */
   const sameView = S.lastView === S.view, pageY = window.scrollY, pageX = window.scrollX;
   const inner = sameView ? Array.from(el.querySelectorAll(INNER_SCROLL)).map(x => [x.scrollTop, x.scrollLeft]) : [];
-  el.innerHTML = S.view === "today" ? vToday() : S.view === "schedule" ? vSchedule() : S.view === "load" ? vLoad() : S.view === "board" ? vBoard() : S.view === "list" ? vList() : S.view === "messages" ? vMessages() : S.view === "flags" ? vFlags(lastFlagPref) : S.view === "ideas" ? vIdeas() : S.view === "hours" ? vHours() : S.view === "approvals" ? vApprovals() : S.view === "feedback" ? vFeedback() : S.view === "dash" ? vDash() : vBackup();
+  el.innerHTML = S.view === "today" ? vToday() : S.view === "schedule" ? vSchedule() : S.view === "load" ? vLoad() : S.view === "board" ? vBoard() : S.view === "list" ? vList() : S.view === "messages" ? vMessages() : S.view === "flags" ? vFlags(lastFlagPref) : S.view === "ideas" ? vIdeas() : S.view === "hours" ? vHours() : S.view === "approvals" ? vApprovals() : S.view === "feedback" ? vFeedback() : S.view === "dash" ? vDash() : S.view === "reports" ? vReports() : vBackup();
   Object.keys(draftVals).forEach(k => { const x = document.getElementById(k); if (x && !x.value) x.value = draftVals[k]; });
   const g = document.getElementById("gscroll");
   if (g) { if (sx != null && S.lastView === "schedule") { g.scrollLeft = sx; g.scrollTop = sy; } else { const ti = dayRange().indexOf(TODAY); if (ti > 2) g.scrollLeft = (ti - 2) * S.dayW; } }
@@ -3081,6 +3271,10 @@ document.addEventListener("click", e => {
   if ((x = q("[data-readall]"))) { const k = inboxKind(); markRead(myInbox().filter(n => !isDm(n) && k[2](n) && !n.read).map(n => n.id)); return; }
   if ((x = q("[data-ikind]"))) { S.inboxKind = x.dataset.ikind; S.msgMode = "inbox"; render(); return; }
   if ((x = q("[data-conv]"))) { S.chatWith = x.dataset.conv; S.msgMode = "chat"; render(); return; }
+  if ((x = q("[data-reptab]"))) { S.repTab = x.dataset.reptab; S.repOpen = null; render(); return; }
+  if ((x = q("[data-repcm]"))) { S.repOpen = S.repOpen === x.dataset.repcm ? null : x.dataset.repcm; render(); const c = document.getElementById("rc-" + x.dataset.repcm); if (c && S.repOpen) { const ta = c.querySelector("textarea"); if (ta) ta.focus(); } return; }
+  if ((x = q("[data-reprefresh]"))) { refreshReports(x); return; }
+  if ((x = q("[data-repcosts]"))) { openReportCosts(); return; }
   if ((x = q("[data-mcomments]"))) { S.msgMode = "comments"; render(); return; }
   if ((x = q("[data-watch]"))) { toggleWatch(x.dataset.watch); return; }
   if ((x = q("[data-addwatch]"))) { toggleFollower(x.dataset.addwatch, x.dataset.p, x); return; }
@@ -3311,7 +3505,7 @@ fromHash(); renderTabs();
     reRender();
     if (key === "tasks") refreshDrawer();
   }, e => { clearTimeout(slow); S.loaded.tasks = true; onErr(e); render(); });
-  sub("tasks", "tasks", true); sub("requests", "requests"); sub("milestones", "milestones"); sub("colors", "colors"); sub("ideas", "ideas"); sub("flags", "flags"); sub("people", "people"); sub("dates", "dates"); sub("meta", "meta"); sub("feedback", "feedback");
+  sub("tasks", "tasks", true); sub("requests", "requests"); sub("milestones", "milestones"); sub("colors", "colors"); sub("ideas", "ideas"); sub("flags", "flags"); sub("people", "people"); sub("dates", "dates"); sub("meta", "meta"); sub("feedback", "feedback"); sub("reports", "reports");
   db.collection("comments").orderBy("at", "desc").limit(600).onSnapshot(snap => {
     const next = {}; snap.docs.forEach(d => { next[d.id] = Object.assign({ id: d.id }, d.data()); }); S.comments = next; reRender();
     refreshDrawer();
