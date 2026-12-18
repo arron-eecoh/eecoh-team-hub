@@ -75,3 +75,11 @@ Five Supabase auth users: arron@, lucia@, florencia@, luciana@, joanna@ (all eec
 - The repo was public when last checked. Consider making it private. Netlify keeps deploying either way.
 - Supabase advisor: leaked-password protection is off (optional to enable).
 - Free Supabase projects pause after 7 days with no activity. Daily use and the sender keep it awake.
+
+## Reporting tab (Dec 18, 2026)
+- Tab "Reporting" (`vReports` in index.html). First dashboard: TWWS Profit & Stock, in Arron's format (answer first, key numbers against a target, full weeks only, comments on each chart). Email, Website and ChatGPT tabs are placeholders.
+- Data: one record, `reports/twws` in `public.docs`: weekly Shopify sales by country, all-time sold by country, Shopify stock, the stock tracker's Summary numbers, Meta weekly ad spend (`ads`), and `status` per source (ok / waiting / error).
+- Daily job: `netlify/functions/reports-sync.mjs` (5:00 am Toronto) and "Refresh now" (`reports-refresh.mjs`, only Arron, Lucia, Jo, Florencia), both using `netlify/lib/reports-sync.mjs`. Needs these Netlify environment variables: SHOPIFY_ADMIN_TOKEN, SHOPIFY_STORE_DOMAIN, META_ACCESS_TOKEN, META_AD_ACCOUNT_ID, GOOGLE_SERVICE_ACCOUNT_JSON, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY. A source without its key keeps its last numbers and shows "waiting".
+- Until the keys are in, Claude can load a snapshot into `reports/twws` (`source: "snapshot"`).
+- Fixed costs: `meta/reportCosts` (`values`, `by`, `at`), edited by Arron, Lucia and Jo in "Cost settings". Defaults come from Arron's claude.ai dashboard (Dec 6). The profit formulas are estimates from those costs and need Arron's check.
+- Tests: `node tests/reports-sync.test.mjs` and `tests/browser/reporting.test.js` (uses `reports-sample.json`, a real Dec 18 snapshot).

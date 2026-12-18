@@ -93,7 +93,7 @@ const srv = http.createServer((req, res) => {
   await lu.evaluate(() => go("messages")); await lu.waitForTimeout(200);
   const vt = await lu.evaluate(() => document.getElementById("view").innerText);
   ok(/while paused/.test(vt), "and it shows in her Messages inbox");
-  ok(/Email notifications are paused\. Everything still shows here and in the bell\./.test(vt), "Messages shows the paused line");
+  ok(/Email notifications are paused, except nudges, flags and messages marked Urgent\. Everything still shows here and in the bell\./.test(vt), "Messages shows the paused line");
   ok(!/while paused[\s\S]{0,5}emailed/.test(vt) && !/· emailed/.test(await lu.evaluate(() => [...document.querySelectorAll(".nrow")].filter(x => /while paused/.test(x.innerText)).map(x => x.innerText).join(""))), "a paused notice isn't labelled \"emailed\"");
   await backup(lu);
   ok(/Team Hub emails: Paused/.test(await status(lu)), "Lucia sees Paused too (live from meta/sender)");
