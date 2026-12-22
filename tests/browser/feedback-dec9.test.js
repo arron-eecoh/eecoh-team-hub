@@ -103,8 +103,7 @@ const srv = http.createServer((req, res) => {
   if (await pg.locator('[data-fol="same"]').count()) { await pg.click('[data-fol="same"]'); await pg.waitForTimeout(400); }
   ok(await pg.evaluate(s => task("a").start !== s, startA), "in edit mode dragging moves it");
   ok(await pg.evaluate(() => getComputedStyle(document.querySelector(".gantt")).getPropertyValue("--lw").trim() === "360px"), "task names get a wider column by default");
-  await pg.click('[data-lw="480"]'); await pg.waitForTimeout(200);
-  ok(await pg.evaluate(() => getComputedStyle(document.querySelector(".gantt")).getPropertyValue("--lw").trim() === "480px"), "Names L makes it wider still");
+  ok(await pg.locator("[data-lw]").count() === 0, "the Names S/M/L buttons are gone (fixed width)");
   ok(await pg.evaluate(() => { const el = document.querySelector('.glabel [data-task="a"]'); return el && getComputedStyle(el).whiteSpace !== "nowrap"; }), "long names wrap onto two lines instead of being cut");
   ok(await pg.evaluate(() => /A very long task name/.test(document.querySelector('[data-bar="a"]').title)), "hovering a bar shows its full name");
   await pg.evaluate(() => saveTask("b", { start: task("a").start, end: task("a").start }, "make it out of sequence")); await pg.waitForTimeout(300);
