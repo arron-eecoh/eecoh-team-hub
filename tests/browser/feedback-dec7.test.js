@@ -46,6 +46,7 @@ const srv = http.createServer((req, res) => {
 
   /* 2. Schedule filters */
   await pg.evaluate(() => { S.sched = "gantt"; go("schedule"); }); await pg.waitForTimeout(200);
+  await pg.click("[data-showmenu] summary"); await pg.waitForTimeout(100); /* Hide done and Hide on hold live in the Show menu */
   let t = await text(pg);
   ok(!/Late but paused/.test(t) && /Hide on hold \(1\)/.test(t), "Schedule hides on-hold tasks by default and says how many");
   await pg.click("#fHeld"); await pg.waitForTimeout(200);

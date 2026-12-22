@@ -83,3 +83,16 @@ Five Supabase auth users: arron@, lucia@, florencia@, luciana@, joanna@ (all eec
 - Until the keys are in, Claude can load a snapshot into `reports/twws` (`source: "snapshot"`).
 - Fixed costs: `meta/reportCosts` (`values`, `by`, `at`), edited by Arron, Lucia and Jo in "Cost settings". Defaults come from Arron's claude.ai dashboard (Dec 6). The profit formulas are estimates from those costs and need Arron's check.
 - Tests: `node tests/reports-sync.test.mjs` and `tests/browser/reporting.test.js` (uses `reports-sample.json`, a real Dec 18 snapshot).
+
+## Schedule by project (Dec 22, 2026, block 1 of the new Schedule view)
+- Timeline: one button per project (not archived, with open tasks or open milestones), ordered by priority then name, plus **Overall** first. The choice is remembered per device (`sproj` in localStorage). Overall is the earlier timeline with every project, grouped by milestone.
+- Project view (same `vGantt()` engine): header (end date, next open gate with countdown, milestones on track), phase bands, one lane per main milestone in date order with its owner, then "No milestone". Gates are solid diamonds with a vertical line, other main milestones keep the outlined diamond, sub-milestones ("checkpoints") are rings. Zoom is "Whole plan" or one phase, fitted to the screen; a project with no phases keeps S/M/L. Hover or keyboard focus on a bar shows a summary.
+- Data, all optional, no database change. A missing field means the earlier behaviour:
+  - `meta/clients` list items: `prio` ("High" | "Medium" | "Low") and `phases: [{ id, name, color, start, end }]`. `color` is a `PALETTE` key; `applyColors()` publishes each as `--pal-<key>` for light and dark. Anything that writes this list must copy each item whole (`Object.assign({}, c)`), or these fields are lost.
+  - `milestones`: `gate: true`, main milestones only (`isGate()`). Turned off is stored as `false`.
+- Who edits: phases and priority (Projects panel, "Phases and priority") by Arron, Lucia, Jo and Florencia (`canPhases`), saved with one History line that says what changed, no approval. "Gate (Arron approves)" on the milestone form by Arron, Lucia and Jo only; it is a label, it does not start an approval. Approval rules for dates are unchanged.
+- "On track" counts milestones that are on track, have all work done, or are done. One with no activities is not counted as on track.
+- Bars take the colour of the phase they share the most days with, else the project colour; the left edge is the person.
+- Removed: Names S/M/L, the Person/Project/Priority colour switch, By group, and the Project filter on the Timeline (the buttons replace it). Old saved `lw`, `colorBy` and `gby` values are ignored. Hide done and Hide on hold are in the "Show" menu, on by default.
+- Known limit: Overall still shows at most 70 workdays (`dayRange`), so later work bunches up at its right edge. The project view shows the whole plan.
+- Test: `node tests/browser/schedule-projects.test.js [screenshots folder]`.
