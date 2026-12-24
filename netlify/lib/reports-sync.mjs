@@ -86,9 +86,10 @@ export function parseStockSheet(values) {
   return { envoyReceived: num(rec[1]), eastReceived: num(rec[2]), envoyOutside: out ? num(out[1]) : 0, eastOutside: out ? num(out[2]) : 0, shippedTotal: shipped ? num(shipped[3]) : null };
 }
 const b64url = s => Buffer.from(s).toString("base64").replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
-async function googleToken(sa, f) {
+/* also used by notify-run.mjs, with its own scope; subject: the mailbox to act as (domain-wide delegation) */
+export async function googleToken(sa, f, { scope = "https://www.googleapis.com/auth/spreadsheets.readonly", subject } = {}) {
   const now = Math.floor(Date.now() / 1000);
-  const head = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" })), claim = b64url(JSON.stringify({ iss: sa.client_email, scope: "https://www.googleapis.com/auth/spreadsheets.readonly", aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600 }));
+  const head = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" })), claim = b64url(JSON.stringify(Object.assign({ iss: sa.client_email, scope, aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600 }, subject ? { sub: subject } : {})));
   const sig = createSign("RSA-SHA256").update(head + "." + claim).sign(sa.private_key).toString("base64").replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
   const r = await f("https://oauth2.googleapis.com/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "grant_type=" + encodeURIComponent("urn:ietf:params:oauth:grant-type:jwt-bearer") + "&assertion=" + head + "." + claim + "." + sig });
   const j = await r.json().catch(() => ({}));
