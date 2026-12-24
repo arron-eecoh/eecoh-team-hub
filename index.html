@@ -413,7 +413,9 @@ a.ulink { color: var(--accent); text-decoration: underline; overflow-wrap: anywh
 .notif .nrow2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; width: 100%; margin-bottom: 10px; }
 .notif form .nrow2 { margin-bottom: 0; }
 .notif .btn { min-height: 36px; }
-.notif .npvframe { display: block; width: 100%; height: 560px; border: 1px solid var(--line); border-radius: 8px; background: #EEF1EE; }
+.modal.npvwin { width: min(780px, calc(100% - 24px)); padding: 16px; }
+.npvwin .btn { min-height: 36px; }
+.npvframe { display: block; width: 100%; height: calc(100dvh - 230px); min-height: 320px; border: 1px solid var(--line); border-radius: 8px; background: #EEF1EE; }
 /* one-on-one chats: conversation list above the chat box */
 .convs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; min-width: 0; }
 .convs button { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); border-radius: 99px; padding: 5px 12px; min-height: 34px; font-size: 13px; max-width: 100%; }
@@ -1033,6 +1035,7 @@ function emailsPanel() {
 }
 /* ---------- Notifications: rules, summary settings and a preview. Only builds emails on screen (notify-core.js), never sends. ---------- */
 const DIGEST_TZS = ["America/Toronto", "America/Argentina/Buenos_Aires", "America/Vancouver"];
+const DAY_NAMES = { Sun: "Sunday", Mon: "Monday", Tue: "Tuesday", Wed: "Wednesday", Thu: "Thursday", Fri: "Friday", Sat: "Saturday" };
 const hourTxt = h => (h % 12 || 12) + ":00 " + (h < 12 ? "am" : "pm");
 const tzTxt = z => z.split("/").pop().replace(/_/g, " ");
 /* people see their own preview; NOTIFY_ADMINS can pick anyone */
@@ -1042,33 +1045,37 @@ function npvSafe(n) {
   if (n.to === S.me || n.from === S.me) return n;
   return n.type === "dm" || /^(URGENT: )?\S+ in a one-on-one chat: /.test(n.text || "") ? Object.assign({}, n, { text: n.from + ": (private message, only " + n.to + " sees the text)" }) : n;
 }
-function notifPreview() {
-  const v = S.npv || {}, who = npvPerson(), sender = S.meta.sender; if (!v.mode) return "";
-  const set = NotifyCore.digestSettings(sender), mine = Object.values(S.notify).filter(n => n.to === who).map(npvSafe);
+const npvEdition = () => { const d = NotifyCore.digestSettings(S.meta.sender).digestDays, x = (S.npv || {}).edition; return d.includes(x) ? x : NotifyCore.nextEdition(new Date(), S.meta.sender); };
+const npvSince = () => (S.npv || {}).since || NotifyCore.lastDigestDay(new Date(), S.meta.sender, npvEdition());
+/* opens in its own window, wide enough on a computer for the email's side-by-side cards */
+function openNotifPreview(mode) {
+  const who = npvPerson(), sender = S.meta.sender, set = NotifyCore.digestSettings(sender), mine = Object.values(S.notify).filter(n => n.to === who).map(npvSafe);
   let mail = null, none = "", held = "";
-  if (v.mode === "digest") {
-    mail = NotifyCore.buildDigest({ person: who, notices: mine, tasks: tasks(), since: v.since || NotifyCore.lastDigestDay(new Date(), sender), now: new Date(), hubUrl: HUB_URL, tz: set.digestTz, holds: holdIds() });
+  if (mode === "digest") {
+    mail = NotifyCore.buildDigest({ person: who, notices: mine, tasks: tasks(), since: npvSince(), now: new Date(), hubUrl: HUB_URL, tz: set.digestTz, holds: holdIds(), clients: clients(), days: set.digestDays, edition: npvEdition() });
     if (mail.skip) { mail = null; none = "No email: nothing to report"; }
     else if (NotifyCore.isPaused(sender)) held = "Emails are paused, so this summary would be skipped.";
   } else {
     const n = mine.filter(x => NotifyCore.deliveryOf(x) === "instant").sort((a, b) => (b.at || "").localeCompare(a.at || ""))[0];
     if (!n) none = "No email: no instant notice for " + who + " yet";
-    else { mail = NotifyCore.buildInstant(n, n.taskId ? task(n.taskId) : null, HUB_URL, { tz: set.digestTz }); if (!NotifyCore.shouldSend(n, sender)) held = "Emails are paused, so this one would not be sent."; }
+    else mail = NotifyCore.buildInstant(n, n.taskId ? task(n.taskId) : null, HUB_URL, { tz: set.digestTz });
   }
-  return '<div id="npvOut" style="margin-top:10px">' + (held ? '<p class="small" style="margin:0 0 6px;color:var(--warn)">' + esc(held) + "</p>" : "") +
+  document.getElementById("modalRoot").innerHTML = '<div class="scrim" data-mclose style="z-index:21"></div><div class="modal npvwin" id="npvOut" role="dialog" aria-modal="true" aria-labelledby="npvT"><div class="row" style="justify-content:space-between"><h2 id="npvT">' + (mode === "digest" ? "Summary" : "Instant email") + " for " + esc(who === "Florencia" ? "Flor" : who) + '</h2><button class="btn" type="button" data-mclose id="npvClose">Close</button></div>' +
+    '<p class="small muted" style="margin:0 0 8px">Preview only, nothing is sent yet.</p>' + (held ? '<p class="small" style="margin:0 0 6px;color:var(--warn)">' + esc(held) + "</p>" : "") +
     (mail ? '<p class="small" id="npvSubject" style="margin:0 0 8px;overflow-wrap:anywhere"><b>Subject:</b> ' + esc(mail.subject) + '</p><iframe id="npvFrame" class="npvframe" sandbox="" title="Email preview for ' + esc(who) + '" srcdoc="' + esc(mail.html) + '"></iframe>'
       : '<div class="empty" id="npvNone">' + esc(none) + "</div>") + "</div>";
+  document.getElementById("npvClose").focus();
 }
 function notifPanel() {
   if (!window.NotifyCore) return "";
-  const set = NotifyCore.digestSettings(S.meta.sender), can = canSwitchEmails(), v = S.npv || {}, d = Object.assign({}, set, S.ndraft || {}), who = npvPerson();
+  const set = NotifyCore.digestSettings(S.meta.sender), can = canSwitchEmails(), d = Object.assign({}, set, S.ndraft || {}), who = npvPerson();
   const when = set.digestDays.join(" and ") + ", " + hourTxt(set.digestHour) + " (" + tzTxt(set.digestTz) + ")";
   const last = PEOPLE_ORDER.filter(p => set.lastDigest[p]).map(p => esc(p) + " " + esc(fmtTime(set.lastDigest[p])));
   const row = (a, b) => '<tr><th scope="row">' + a + "</th><td>" + b + "</td></tr>";
   return '<div id="notifPanel" class="notif"><h3 style="font-size:16px">Notifications</h3><p class="small" style="margin:4px 0 8px"><b>Preview only, nothing is sent yet.</b> <span class="muted">These are the rules for the new emails. Until they start, emails go out as they do today.</span></p>' +
-    '<table class="small"><tbody>' + row("Right away", "New tasks, mentions, approvals, nudges, flags and anything marked Urgent") +
+    '<table class="small"><tbody>' + row("Right away", "Anything marked Urgent, nudges and flags") +
       row("Summary", "Comments, task changes, decisions and unread one-on-one chat, plus your tasks due in the next 7 days and late ones") +
-      row("Hub only", "Hub feedback, and being added as a follower") + "</tbody></table>" +
+      row("Hub only", "Mentions, new tasks, approvals, Hub feedback, and being added as a follower") + "</tbody></table>" +
     '<p class="small" id="digestWhen" style="margin:10px 0 0"><b>Summary days:</b> ' + esc(when) + (last.length ? '<br><span class="muted">Last summary: ' + last.join(", ") + "</span>" : "") + "</p>" +
     (can ? '<form id="digestForm"><fieldset><legend class="small muted">Send the summary on</legend><div class="ndays">' +
       NotifyCore.WEEK.map(x => '<label class="tg"><input type="checkbox" name="day" value="' + x + '"' + (d.digestDays.includes(x) ? " checked" : "") + "> " + x + "</label>").join("") + "</div></fieldset>" +
@@ -1077,9 +1084,9 @@ function notifPanel() {
       '<button class="btn" type="submit" id="digestSave">Save summary settings</button></form>' : "") +
     '<div class="nrow2" style="margin-top:14px">' +
       (can ? '<label class="f">Person<select id="npvPerson">' + PEOPLE_ORDER.map(p => '<option value="' + p + '"' + (p === who ? " selected" : "") + ">" + p + "</option>").join("") + "</select></label>" : "") +
-      '<label class="f">Since<input type="date" id="npvSince" value="' + esc(v.since || NotifyCore.lastDigestDay(new Date(), S.meta.sender)) + '"></label></div>' +
-    '<div class="row"><button class="btn" type="button" data-npv="digest">Preview summary</button><button class="btn" type="button" data-npv="instant">Preview instant email</button>' + (v.mode ? '<button class="btn ghost" type="button" data-npv="">Close preview</button>' : "") + "</div>" +
-    notifPreview() + "</div>";
+      '<label class="f">Summary<select id="npvDay">' + set.digestDays.map(x => '<option value="' + x + '"' + (x === npvEdition() ? " selected" : "") + ">" + DAY_NAMES[x] + "</option>").join("") + "</select></label>" +
+      '<label class="f">Since<input type="date" id="npvSince" value="' + esc(npvSince()) + '"></label></div>' +
+    '<div class="row"><button class="btn" type="button" data-npv="digest">Preview summary</button><button class="btn" type="button" data-npv="instant">Preview instant email</button></div></div>';
 }
 /* like the pause switch: only the three settings are merged in, every other field in meta/sender stays */
 async function saveDigestSettings(days, hour, tz) {
@@ -1099,11 +1106,12 @@ document.addEventListener("submit", e => {
 document.addEventListener("change", e => {
   const t = e.target;
   if (t.closest("#digestForm")) { S.ndraft = digestFormVals(); return; } /* a redraw keeps what you picked */
-  if (t.id === "npvPerson" || t.id === "npvSince") { S.npv = Object.assign({}, S.npv, t.id === "npvPerson" ? { person: t.value } : { since: t.value }); render(); }
+  /* picking Monday or Thursday also moves Since to the summary before it */
+  if (["npvPerson", "npvSince", "npvDay"].includes(t.id)) { S.npv = Object.assign({}, S.npv, t.id === "npvPerson" ? { person: t.value } : t.id === "npvSince" ? { since: t.value } : { edition: t.value, since: "" }); render(); }
 });
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-npv]"); if (!b) return;
-  S.npv = Object.assign({}, S.npv, { mode: b.dataset.npv }); render();
+  openNotifPreview(b.dataset.npv);
 });
 async function msNudge(taskId, msId) {
   const t = task(taskId), m = msOf(msId); if (!t || !m) return;
@@ -2704,7 +2712,7 @@ function openTask(id, preset) {
       (t.owner !== S.me && !isDone(t) && PEOPLE_ORDER.includes(t.owner) ? '<button class="btn sm" type="button" data-nudge="' + t.id + '">Nudge ' + esc(t.owner) + "</button>" : "") +
       (b && b.owner !== S.me ? '<button class="btn sm" type="button" data-nudge="' + b.id + '" data-waiting="' + t.id + '">Nudge ' + esc(b.owner) + " about the blocker</button>" : "") +
       '<button class="btn sm" type="button" data-flagtask="' + t.id + '" data-flagto="Lucia">Flag it</button>' +
-      '<button class="btn sm" type="button" data-dup="' + t.id + '">Duplicate</button>' +
+      '<button class="btn sm" type="button" data-dup="' + t.id + '">Duplicate</button><button class="btn sm" type="button" data-copylink="' + t.id + '">Copy link</button>' +
       (t.owner !== S.me ? '<button class="btn sm' + (watching ? " pri" : "") + '" type="button" data-watch="' + t.id + '" aria-pressed="' + watching + '" title="Followers get its comments, status changes and when it closes">' + (watching ? "Following ✓" : "Follow") + "</button>" : "") + "</div>" +
       ((t.watchers || []).length ? '<p class="small muted" style="margin:-6px 0 10px">Following: ' + esc((t.watchers || []).map(p => p === "Florencia" ? "Flor" : p).join(", ")) + "</p>" : "") : "") +
     '<div class="dbody"><div class="dmain"><form class="fgrid" id="taskForm">' +
@@ -3258,10 +3266,12 @@ function fbBatchText() {
   return "EECOH Team Hub: pending feedback, " + total + " item" + (total === 1 ? "" : "s") + " (copied " + fmt(REAL_TODAY) + ")\n\n" +
     [part("Next batch", planned), part("New, not yet reviewed", fresh)].filter(Boolean).join("\n\n");
 }
-async function fbCopy() {
-  const txt = fbBatchText();
+async function copyText(txt) {
   try { await navigator.clipboard.writeText(txt); }
   catch (e) { const ta = document.createElement("textarea"); ta.value = txt; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); } catch (e2) {} ta.remove(); }
+}
+async function fbCopy() {
+  await copyText(fbBatchText());
   toast("Pending feedback copied. Paste it to Claude to build the updates.");
 }
 function fbBatchDone() {
@@ -3402,9 +3412,10 @@ function render() {
   if (focusId) { const f = document.getElementById(focusId); if (f && f !== document.activeElement) { f.focus({ preventScroll: true }); try { if (selStart != null) f.setSelectionRange(selStart, selStart); } catch (e) {} } }
   bindForms();
 }
+function setViewHash() { try { history.replaceState(null, "", "#" + (S.view === "feedback" ? "feedback-tab" : S.view)); } catch (e) {} }
 function go(id, pref) {
   S.view = VIEWS.some(v => v.id === id) ? id : "today"; lastFlagPref = pref || null; S.linkFrom = null;
-  try { history.replaceState(null, "", "#" + S.view); } catch (e) {}
+  setViewHash();
   render(); window.scrollTo({ top: 0 }); updatePresence();
 }
 function bindForms() {
@@ -3543,6 +3554,7 @@ document.addEventListener("click", e => {
   if ((x = q("[data-rsgo]"))) { doReschedule(); return; }
   if ((x = q("[data-moveday]"))) { closeModal(); moveToDay(x.dataset.moveday, x.dataset.day); return; }
   if ((x = q("[data-nudge]"))) { nudge(x.dataset.nudge, x.dataset.waiting); return; }
+  if ((x = q("[data-copylink]"))) { copyText(HUB_URL + "/#task=" + encodeURIComponent(x.dataset.copylink)).then(() => toast("Link copied")); return; }
   if ((x = q("[data-dup]"))) { const t = task(x.dataset.dup); closeDrawer(); openTask(null, { item: t.item + " (copy)", owner: t.owner, prio: t.prio, start: t.start || TODAY, end: t.end || TODAY, hrs: t.hrs, group: t.group, project: t.project, notes: t.notes, client: t.client, parent: t.parent }); return; }
   if ((x = q("[data-del]"))) {
     const id = x.dataset.del;
@@ -3756,8 +3768,24 @@ document.addEventListener("drop", e => {
 /* ===================== boot ===================== */
 const meSel = document.getElementById("meSel");
 meSel.value = S.me;
-function fromHash() { const h = (location.hash || "").slice(1); S.view = VIEWS.some(v => v.id === h) ? h : "today"; }
-window.addEventListener("hashchange", () => { fromHash(); render(); updatePresence(); });
+/* Links into the Hub: #task=<id> opens the task, #chat=<Person> that one-on-one chat, #feedback the feedback form, and #<tab> a tab.
+   The first three wait until the person is signed in and the tasks are loaded, and are cleared once handled.
+   The Feedback tab itself is #feedback-tab, so a reload on it doesn't open the form. */
+function fromHash() {
+  const h = (location.hash || "").slice(1), m = /^(task|chat)=(.*)$/.exec(h);
+  if (m || h === "feedback") { let v = m ? m[2] : ""; try { v = decodeURIComponent(v); } catch (e) {} S.deep = { kind: m ? m[1] : h, v }; return; }
+  const id = h === "feedback-tab" ? "feedback" : h; S.view = VIEWS.some(v => v.id === id) ? id : "today";
+}
+function openDeepLink() {
+  const d = S.deep; if (!d || !S.uid || !S.deepReady) return;
+  S.deep = null; setViewHash();
+  if (S.drawer) { tryCloseDrawer(); if (S.drawer) return; } /* unsaved edits: it warns and stays */
+  closeModal(); closeFeedback();
+  if (d.kind === "feedback") openFeedback();
+  else if (d.kind === "task") { if (task(d.v)) openTask(d.v); else toast("This task no longer exists"); }
+  else { const p = PEOPLE_ORDER.find(x => x.toLowerCase() === d.v.toLowerCase()); if (p && p !== S.me) { S.msgMode = "chat"; S.chatWith = p; } go("messages"); }
+}
+window.addEventListener("hashchange", () => { fromHash(); render(); updatePresence(); openDeepLink(); });
 fromHash(); renderTabs();
 
 (async () => {
@@ -3791,7 +3819,7 @@ fromHash(); renderTabs();
     S[key] = next;
     if (first) { S.loaded.tasks = true; if (!snap.metadata.fromCache) { clearTimeout(slow); S.slow = false; setSync(S.readOnly ? "warn" : "live", S.readOnly ? "View only" : "Live"); } }
     reRender();
-    if (key === "tasks") refreshDrawer();
+    if (key === "tasks") { refreshDrawer(); if (!snap.metadata.fromCache) { S.deepReady = true; openDeepLink(); } }
   }, e => { clearTimeout(slow); S.loaded.tasks = true; onErr(e); render(); });
   sub("tasks", "tasks", true); sub("requests", "requests"); sub("milestones", "milestones"); sub("colors", "colors"); sub("ideas", "ideas"); sub("flags", "flags"); sub("people", "people"); sub("dates", "dates"); sub("meta", "meta"); sub("feedback", "feedback"); sub("reports", "reports");
   db.collection("comments").orderBy("at", "desc").limit(600).onSnapshot(snap => {

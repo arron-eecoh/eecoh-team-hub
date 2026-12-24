@@ -17,7 +17,7 @@ const ROWS = [
   note("n3", "Lucia", "update", "Jo", "Jo moved \"Holiday sale landing page\" to Dec 28 → Dec 30", 6), note("n4", "Lucia", "update", "Florencia", "Florencia closed \"Upload the new book photos\"", 8),
   note("n5", "Lucia", "decision", "Arron", "Approved and applied: Move the launch call to January (Arron: good idea, tell Viviana)", 9), note("n6", "Lucia", "dm", "Luciana", "Luciana: I can cover the inbox on Monday", 10),
   note("n7", "Lucia", "dm", "Florencia", "Florencia: can we talk about the ads at 3?", 11), note("n8", "Lucia", "nudge", "Jo", "Jo is waiting on \"Approve the Kite for Two proofs\" before they can start \"Send to print\".", 2, { taskId: "t2" }),
-  note("n9", "Luciana", "mention", "Jo", "Jo in a one-on-one chat: @Luciana private words", 2)
+  note("n9", "Luciana", "mention", "Jo", "URGENT: Jo in a one-on-one chat: @Luciana private words", 2, { urgent: true })
 ];
 const srv = http.createServer((req, res) => {
   let p = decodeURIComponent(req.url.split("?")[0]); if (p === "/") p = "/index.html";
@@ -41,10 +41,11 @@ const srv = http.createServer((req, res) => {
   };
   const row = (pg, col, id) => pg.evaluate(a => { const r = window.__ROWS.find(x => x.col === a[0] && x.id === a[1]); return r ? JSON.parse(JSON.stringify(r.data)) : null; }, [col, id]);
   const mail = async pg => { const h = await pg.$("#npvFrame"); if (!h) return ""; const f = await h.contentFrame(); await f.waitForSelector("text=Open the Team Hub"); return f.evaluate(() => document.body.innerText); };
+  const shut = pg => pg.evaluate(() => closeModal());
   const subject = pg => pg.evaluate(() => { const x = document.getElementById("npvSubject"); return x ? x.innerText : ""; });
 
   /* 1. every notice gets delivery, and the email flags are what they were before */
-  const TYPES = { nudge: "instant", flag: "instant", mention: "instant", assign: "instant", approval: "instant", comment: "digest", update: "digest", decision: "digest", dm: "digest", feedback: "hub" };
+  const TYPES = { nudge: "instant", flag: "instant", mention: "hub", assign: "hub", approval: "hub", comment: "digest", update: "digest", decision: "digest", dm: "digest", feedback: "hub" };
   const flags = d => JSON.stringify([d.emailed, d.emailSkipped || "", d.emailUrgent || false]);
   for (const paused of [false, true]) {
     const pg = await open("florencia", [{ col: "meta", id: "sender", data: { emails: paused ? "paused" : "on" } }, task("t1", "A task", "Lucia", day(1))]);
@@ -76,33 +77,26 @@ const srv = http.createServer((req, res) => {
   ok((sd === 1 || sd === 4) && since < day(0) && since >= day(-4), "Since starts at the last Monday or Thursday (" + since + ")");
   await lu.fill("#npvSince", day(-3)); await lu.click('[data-npv="digest"]');
   let m = await mail(lu);
-  ok(/^Subject: Team Hub summary: 2 comments · 2 task changes · 1 decision · 2 unread messages · 2 due this week · 1 late$/.test(await subject(lu)), "the subject has the counts: " + await subject(lu));
+  ok(/^Subject: 1 late, 2 due · Your (Monday|Thursday) summary$/.test(await subject(lu)), "the subject leads with late and due: " + await subject(lu));
   ok(/January newsletter/.test(m) && /launch calendar/.test(m) && /cover the inbox/.test(m) && !/Finished one|Paused one|Held project one|shipping table/.test(m), "Lucia's summary has her items, without done, on-hold or other people's tasks");
-  if (SHOTS) {
-    await lu.setViewportSize({ width: 1300, height: 1400 }); await lu.evaluate(() => scrollTo(0, 0)); await lu.screenshot({ path: SHOTS + "/panel-desktop.png", fullPage: true });
-    const html = await lu.getAttribute("#npvFrame", "srcdoc");
-    await lu.click('[data-npv="instant"]'); await mail(lu); const inst = await lu.getAttribute("#npvFrame", "srcdoc");
-    for (const [name, o, h] of [["summary-desktop", { viewport: { width: 900, height: 700 }, deviceScaleFactor: 2 }, html], ["summary-phone", devices["iPhone 13"], html], ["instant-phone", devices["iPhone 13"], inst]]) { const c = await b.newContext(o), p = await c.newPage(); await p.setContent(h); await p.screenshot({ path: SHOTS + "/" + name + ".png", fullPage: true }); await c.close(); }
-    await lu.click('[data-npv="digest"]'); await mail(lu);
-  }
-  await lu.evaluate(() => { const n = window.__ROWS.find(r => r.id === "n2").data; window.__remoteEdit("notify", "n2", Object.assign({}, n, { text: n.text + " <script>window.top.__HACK=1</script>" })); });
-  await lu.waitForFunction(() => /__HACK/.test((document.getElementById("npvFrame") || {}).srcdoc || ""), null, { timeout: 10000 }); m = await mail(lu);
+  await shut(lu); await lu.evaluate(() => { const n = window.__ROWS.find(r => r.id === "n2").data; window.__remoteEdit("notify", "n2", Object.assign({}, n, { text: n.text + " <script>window.top.__HACK=1</script>" })); });
+  await lu.waitForFunction(() => /__HACK/.test(S.notify.n2.text)); await lu.click('[data-npv="digest"]'); m = await mail(lu);
   ok(await lu.getAttribute("#npvFrame", "sandbox") === "" && /<script>window\.top/.test(m) && await lu.evaluate(() => window.__HACK === undefined), "it's in a fully sandboxed frame and a <script> in a comment shows as text");
+  await lu.click("#npvClose"); ok(!await lu.$("#npvFrame"), "Close closes the preview");
+  await lu.click('[data-npv="instant"]'); m = await mail(lu); await shut(lu);
+  ok(/Task: Approve the Kite/.test(m), "a nudge is an instant email");
   await lu.click('[data-npv="instant"]'); m = await mail(lu);
   ok(/Someone is waiting on you/.test(await subject(lu)) && /Jo is waiting on/.test(m) && /Task: Approve the Kite for Two proofs/.test(m), "Preview instant email shows her latest instant notice: " + await subject(lu));
-  await lu.evaluate(() => window.__remoteEdit("notify", "new1", { to: "Lucia", type: "mention", taskId: "", text: "Arron in team chat: @Lucia hello", from: "Arron", at: new Date().toISOString(), read: false, emailed: false })); await lu.waitForFunction(() => /You were mentioned/.test((document.getElementById("npvSubject") || {}).innerText || ""), null, { timeout: 10000 });
-  ok(true, "the preview follows live changes");
-  await lu.click('[data-npv=""]'); ok(!await lu.$("#npvFrame"), "Close preview closes it");
 
   /* 3. Florencia picks Lucia; one-on-one chat with others stays private */
   const fl = await open("florencia", ROWS);
   await fl.selectOption("#npvPerson", "Lucia"); await fl.fill("#npvSince", day(-3)); await fl.click('[data-npv="digest"]'); m = await mail(fl);
-  ok(/Hi Lucia/.test(m) && /January newsletter/.test(m), "Florencia can pick Lucia");
+  ok(/, Lucia/.test(m) && /January newsletter/.test(m), "Florencia can pick Lucia");
   ok(!/cover the inbox/.test(m) && /private message, only Lucia sees the text/.test(m) && /talk about the ads at 3/.test(m), "Luciana's private message to Lucia is hidden from Florencia; Florencia's own message shows");
-  await fl.selectOption("#npvPerson", "Luciana"); await fl.click('[data-npv="instant"]'); m = await mail(fl);
-  ok(!/private words/.test(m) && /private message/.test(m), "a mention inside someone else's one-on-one chat is hidden too");
+  await shut(fl); await fl.selectOption("#npvPerson", "Luciana"); await fl.click('[data-npv="instant"]'); m = await mail(fl);
+  ok(!/private words/.test(m) && /private message/.test(m), "a mention inside someone else's one-on-one chat is hidden too"); await shut(fl);
   await fl.click('[data-npv="digest"]');
-  ok(await fl.innerText("#npvNone") === "No email: nothing to report" && !await fl.$("#npvFrame"), "nothing to report shows \"No email: nothing to report\"");
+  ok(await fl.innerText("#npvNone") === "No email: nothing to report" && !await fl.$("#npvFrame"), "nothing to report shows \"No email: nothing to report\""); await shut(fl);
 
   /* 4. settings: only the three fields change */
   await fl.uncheck('#digestForm input[value="Thu"]'); await fl.check('#digestForm input[value="Fri"]'); await fl.selectOption("#digestHour", "9");
@@ -118,13 +112,13 @@ const srv = http.createServer((req, res) => {
   ok((await row(fl, "meta", "sender")).digestDays.join() === "Mon,Fri", "saving with no day picked is refused");
   await fl.click('[data-emails="paused"]'); await fl.waitForTimeout(300); s = await row(fl, "meta", "sender");
   ok(s.emails === "paused" && s.digestDays.join() === "Mon,Fri" && s.digestHour === 9, "the pause switch keeps the summary settings");
-  await fl.selectOption("#npvPerson", "Lucia"); await mail(fl);
+  await fl.selectOption("#npvPerson", "Lucia"); await fl.click('[data-npv="digest"]'); await mail(fl);
   ok(/this summary would be skipped/.test(await fl.innerText("#npvOut")), "while paused the preview says the summary would be skipped");
 
   /* Jo can do what Arron and Lucia can */
   const jo = await open("joanna", ROWS);
   await jo.selectOption("#npvPerson", "Lucia"); await jo.fill("#npvSince", day(-3)); await jo.click('[data-npv="digest"]'); m = await mail(jo);
-  ok(/Hi Lucia/.test(m) && /January newsletter/.test(m) && !/cover the inbox/.test(m), "Jo can preview Lucia's summary, with other people's private messages hidden");
+  ok(/, Lucia/.test(m) && /January newsletter/.test(m) && !/cover the inbox/.test(m), "Jo can preview Lucia's summary, with other people's private messages hidden"); await shut(jo);
   await jo.check('#digestForm input[value="Wed"]'); await jo.selectOption("#digestHour", "7"); await jo.click("#digestSave"); await jo.waitForTimeout(300);
   s = await row(jo, "meta", "sender");
   ok(s.digestDays.join() === "Mon,Wed,Thu" && s.digestHour === 7 && Object.keys(SENDER).every(k => JSON.stringify(s[k]) === JSON.stringify(SENDER[k])), "Jo can edit the summary settings, and the other sender fields stay");
@@ -132,21 +126,46 @@ const srv = http.createServer((req, res) => {
   /* 5. Luciana: only her own, no settings */
   const la = await open("luciana", ROWS);
   ok(!await la.$("#npvPerson") && !await la.$("#digestForm") && /Mon and Thu/.test(await la.innerText("#digestWhen")), "Luciana sees the schedule but can't pick others or edit");
-  ok(await la.evaluate(() => { S.npv = { person: "Lucia", since: "2020-01-01", mode: "digest" }; render(); return npvPerson(); }) === "Luciana" && await la.innerText("#npvNone") === "No email: nothing to report", "forcing another person still shows her own");
+  ok(await la.evaluate(() => { S.npv = { person: "Lucia", since: "2020-01-01" }; openNotifPreview("digest"); return npvPerson(); }) === "Luciana" && await la.innerText("#npvNone") === "No email: nothing to report", "forcing another person still shows her own");
   ok(await la.evaluate(() => saveDigestSettings(["Tue"], 5, "UTC")) === false && !(await row(la, "meta", "sender")).digestDays, "and she can't save settings by calling the function");
-  await la.click('[data-npv="instant"]'); ok(/private words/.test(await mail(la)), "her own private message shows in her own preview");
+  await shut(la); await la.click('[data-npv="instant"]'); ok(/private words/.test(await mail(la)), "her own private message shows in her own preview");
 
   /* 6. iPhone 13 */
   const ph = await open("florencia", ROWS, devices["iPhone 13"]);
   await ph.selectOption("#npvPerson", "Lucia"); await ph.fill("#npvSince", day(-3)); await ph.locator('[data-npv="digest"]').tap(); await mail(ph);
-  const fit = await ph.evaluate(() => { const w = innerWidth, p = document.getElementById("notifPanel"); return { page: document.documentElement.scrollWidth - w, out: [...p.querySelectorAll("*")].filter(x => { const r = x.getBoundingClientRect(); return r.width && (r.right > w + 1 || r.left < -1); }).length, small: [...p.closest(".panel").querySelectorAll("button, select, input[type=date], .ndays label")].filter(x => x.getBoundingClientRect().height < 34).map(x => x.id || x.textContent) }; });
+  const fit = await ph.evaluate(() => { const w = innerWidth, p = document.getElementById("notifPanel"), o = document.getElementById("npvOut"); return { page: document.documentElement.scrollWidth - w, out: [...p.querySelectorAll("*"), o, ...o.querySelectorAll("*")].filter(x => { const r = x.getBoundingClientRect(); return r.width && (r.right > w + 1 || r.left < -1); }).length, small: [...p.closest(".panel").querySelectorAll("button, select, input[type=date], .ndays label"), ...o.querySelectorAll("button")].filter(x => x.getBoundingClientRect().height < 34).map(x => x.id || x.textContent) }; });
   ok(fit.page <= 1 && fit.out === 0, "iPhone 13: the panel and preview fit, no sideways page scroll");
   ok(fit.small.length === 0, "iPhone 13: buttons and fields are at least 34px tall" + (fit.small.length ? " (small: " + fit.small.join(", ") + ")" : ""));
   const fr = await (await ph.$("#npvFrame")).contentFrame();
   ok(await fr.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && [...document.querySelectorAll("a")].filter(a => a.textContent === "Open the Team Hub")[0].getBoundingClientRect().height >= 44), "iPhone 13: the email itself fits, with a big button");
-  if (SHOTS) { await ph.evaluate(() => scrollBy(0, document.getElementById("npvOut").getBoundingClientRect().top - 200)); await ph.screenshot({ path: SHOTS + "/panel-phone.png" }); await ph.evaluate(() => scrollBy(0, document.getElementById("emailsSwitch").getBoundingClientRect().top - 200)); await ph.screenshot({ path: SHOTS + "/panel-phone-top.png" }); }
+  const stack = await fr.evaluate(() => [...document.querySelectorAll(".sp")].map(t => [...t.querySelectorAll(".col")].map(x => x.getBoundingClientRect())).every(r => r.every((x, i) => Math.abs(x.left - r[0].left) < 1 && Math.abs(x.width - r[0].width) < 1 && (!i || Math.abs(x.top - r[i - 1].bottom - 12) < 1))));
+  ok(stack, "iPhone 13: cards and number tiles stack, full width, 12px apart");
+  if (SHOTS) await ph.waitForTimeout(900); if (SHOTS) await ph.screenshot({ path: SHOTS + "/preview-phone.png" });
 
-  for (const [k, pg] of [["Lucia", lu], ["Florencia", fl], ["Jo", jo], ["Luciana", la], ["phone", ph]]) ok(!pg.errs.length && await pg.evaluate(() => window.__MCP) === 0, k + ": no page errors and no send attempt " + pg.errs.join("; "));
+  /* 7. the model on a computer: Monday and Thursday, with cards of equal height */
+  const DS = [{ col: "meta", id: "sender", data: SENDER }, task("s1", "Set the book category to Print Books", "Florencia", day(-2), { group: "GST setup", dep: "s9", client: "TWWS" }), task("s9", "The tax number", "Arron", day(3)),
+    task("s2", "Audit Illuminis invoice", "Florencia", day(1)), task("s3", "2 for $100 one-use codes", "Florencia", day(4)), task("s4", "Daily Shopify check", "Florencia", day(6)), task("s5", "Holiday landing page", "Florencia", day(20)), task("s6", "New ad set", "Luciana", day(20)), task("s7", "Write the Sweat Equity playbook", "Florencia", day(15)),
+    note("d1", "Florencia", "comment", "Lucia", "Lucia commented on \"Holiday landing page\": Looks great, can we try a warmer photo in the hero?", 1, { taskId: "s5" }), note("d2", "Florencia", "comment", "Luciana", "Luciana commented on \"New ad set\" (you follow it): First 3 creatives are uploaded for review.", 2, { taskId: "s6" }), note("d3", "Florencia", "dm", "Lucia", "Lucia: Can we review the schedule view together tomorrow at 10?", 3), note("d4", "Florencia", "comment", "Jo", "Jo commented on \"Daily Shopify check\": Two orders from the UK came in overnight, both paid.", 4, { taskId: "s4" }),
+    note("d5", "Florencia", "decision", "Arron", "Approved and applied: Book 2 artist meetings to Feb 22", 5), note("d6", "Florencia", "update", "Lucia", "Lucia moved \"Write the Sweat Equity playbook\" to Jan 6 to Jan 8", 6, { taskId: "s7" }), note("d7", "Florencia", "update", "Jo", "Jo closed \"Check Envoy December invoice\"", 7, { taskId: "s8" })];
+  const ds = await open("florencia", DS), DOCS = {};
+  for (const [d, name, title] of [["Mon", "monday", "Your week ahead, Flor"], ["Thu", "thursday", "Before the weekend, Flor"]]) {
+    await ds.selectOption("#npvDay", d); const s0 = await ds.inputValue("#npvSince"); await ds.click('[data-npv="digest"]'); m = await mail(ds);
+    ok(m.includes(title) && m.toUpperCase().includes("TEAM HUB · " + name.toUpperCase() + " SUMMARY") && new Date(s0 + "T12:00:00Z").getUTCDay() === (d === "Mon" ? 4 : 1), "the preview can show the " + name + " summary, counting from the one before (" + s0 + ")");
+    const f = await (await ds.$("#npvFrame")).contentFrame(), rows = await f.evaluate(() => [...document.querySelectorAll(".sp")].map(t => [...t.querySelectorAll(".col")].map(x => { const r = x.getBoundingClientRect(); return [Math.round(r.top), +r.height.toFixed(1)]; })));
+    ok(rows.map(r => r.length).join() === "4,2,3,1" && rows.every(r => r.every(x => x[0] === r[0][0] && x[1] === r[0][1])), "on a computer the " + name + " tiles and cards in a row start and end together " + JSON.stringify(rows.map(r => r.map(x => x[1]))));
+    if (SHOTS) { await f.evaluate(() => document.fonts.ready); await ds.waitForTimeout(900); } if (SHOTS) await ds.screenshot({ path: SHOTS + "/preview-desktop-" + name + ".png" });
+    DOCS[name] = await ds.getAttribute("#npvFrame", "srcdoc"); await shut(ds);
+  }
+  if (SHOTS) {
+    const mock = fs.readFileSync(path.join(ROOT, "docs", "summary-email-mockup.html"), "utf8"), page = await b.newPage({ viewport: { width: 2160, height: 900 } });
+    for (const [k, w] of [["desktop", 700], ["phone", 390]]) {
+      const imgs = []; for (const h of [mock, DOCS.monday, DOCS.thursday]) { const p = await b.newPage({ viewport: { width: w, height: 800 }, deviceScaleFactor: 2 }); await p.setContent(h, { waitUntil: "networkidle" }); imgs.push((await p.screenshot({ fullPage: true })).toString("base64")); await p.close(); }
+      await page.setViewportSize({ width: w * 3 + 80, height: 900 }); await page.setContent('<body style="margin:20px;background:#fff;font:600 20px sans-serif;display:flex;gap:20px;align-items:flex-start">' + imgs.map((x, i) => "<div>" + ["Mockup", "Hub preview: Monday", "Hub preview: Thursday"][i] + '<br><img style="margin-top:8px;width:' + w + 'px" src="data:image/png;base64,' + x + '"></div>').join(""));
+      await page.screenshot({ path: SHOTS + "/side-by-side-" + k + ".png", fullPage: true });
+    }
+  }
+
+  for (const [k, pg] of [["Lucia", lu], ["Florencia", fl], ["Jo", jo], ["Luciana", la], ["phone", ph], ["summary design", ds]]) ok(!pg.errs.length && await pg.evaluate(() => window.__MCP) === 0, k + ": no page errors and no send attempt " + pg.errs.join("; "));
   ok(outside.length === 0, "no request left the app" + (outside.length ? ": " + outside.join(", ") : ""));
   await b.close(); srv.close();
   console.log(fails ? fails + " failed" : "all passed"); process.exit(fails ? 1 : 0);
