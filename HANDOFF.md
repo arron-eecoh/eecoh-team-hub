@@ -96,3 +96,23 @@ Five Supabase auth users: arron@, lucia@, florencia@, luciana@, joanna@ (all eec
 - Removed: Names S/M/L, the Person/Project/Priority colour switch, By group, and the Project filter on the Timeline (the buttons replace it). Old saved `lw`, `colorBy` and `gby` values are ignored. Hide done and Hide on hold are in the "Show" menu, on by default.
 - Known limit: Overall still shows at most 70 workdays (`dayRange`), so later work bunches up at its right edge. The project view shows the whole plan.
 - Test: `node tests/browser/schedule-projects.test.js [screenshots folder]`.
+
+## Notifications (Dec 24, 2026, block 1: rules, summary and preview; nothing is sent by it)
+- Rules live in `notify-core.js` (repo root, plain JS, no page and no network): `window.NotifyCore` in index.html, `import core from "../../notify-core.js"` in a Netlify function.
+  - `deliveryOf(notice)`: **instant** = anything `urgent`, nudge, flag, mention, assign, approval. **digest** = comment, update, decision, dm. **hub** = feedback, notices with `hubOnly: true` ("added you as a follower", marked at its three call sites) and any type it doesn't know.
+  - `shouldSend(notice, senderMeta)`: while paused only urgent, nudge and flag go; the summary is skipped. Hub-only never goes.
+  - `buildDigest({ person, notices, tasks, since, now, hubUrl, tz, holds })` → `{ skip, subject, html, text, counts }`. `since` is an ISO time or a day. Pass `holds` (`meta/projects.hold`; when that doc is missing the Hub uses `["IGPCo."]`), or tasks in on-hold projects will be listed. "Due this week" is today up to 7 days ahead. A task with subtasks is left out and its subtasks count, as on Today. Each section shows 15 items, then "and N more in the Hub", to stay under Gmail's size limit.
+  - `buildInstant(notice, task, hubUrl, { tz })` → `{ subject, html, text }`. `digestSettings(meta)` gives the saved settings with defaults.
+  - Links open a Hub tab (`#messages`, `#today`, `#approvals`, `#flags`): the Hub has no link to a single task yet.
+- `queueNotify` adds `delivery` (and `hubOnly` when set) to each new notice. `emailed`, `emailSkipped`, `emailUrgent` and `sendNow` are unchanged, so today's sender behaves as before. Older notices have no `delivery`: call `deliveryOf`, don't rely on the field.
+- Settings in `meta/sender`, all optional: `digestDays` (["Mon","Thu"]), `digestHour` (8), `digestTz` ("America/Toronto"), edited by Arron, Lucia and Florencia in "Email and tracker sender"; `lastDigest` ({ person: ISO }) is for the sender to write and only shown. Everything that writes `meta/sender` must merge.
+- Preview: same panel. Everyone sees their own; Arron, Lucia and Florencia can pick anyone, but one-on-one chat text between other people is replaced by "(private message…)". That is screen-level only, like the chats themselves. It renders in an iframe with an empty `sandbox`.
+- Tests: `node tests/notify-core.test.mjs`, `node tests/browser/notify-preview.test.js [screenshots folder]`.
+
+### Block 2 must do
+1. A Netlify scheduled function every 15 minutes (schedules run in UTC). Instant: notices with `emailed: false`, `deliveryOf` = instant and `shouldSend` true → `buildInstant`, send, then mark `emailed: true, emailedAt`.
+2. Summary: on `digestDays` at `digestHour` in `digestTz`, for each person not yet done that day and only if not paused: `buildDigest` since `lastDigest[person]` (first run: the last summary day), send unless `skip`, mark its notices `emailed: true, emailedAt`, and merge `lastDigest[person]` into `meta/sender`.
+3. Write the mark so a retry or overlapping run can't send twice, and choose a start time so the backlog of old `emailed: false` notices isn't sent.
+4. Decide what the first summary after a pause covers. Notices saved while paused have `emailSkipped: "paused"`, and `buildDigest` doesn't look at that, so unread ones would be included.
+5. Copy Hub hours to the tracker sheets, and the hourly Sheet backup, which the current sender also does in live mode.
+6. Turn off `sendNow` in index.html and Arron's sender task at the same moment the function starts, or people get both. Then retire the sender task and remove "Preview only" from the panel.
