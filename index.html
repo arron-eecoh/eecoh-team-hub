@@ -1004,11 +1004,12 @@ async function sendNow(id, doc) {
 }
 /* Team Hub emails on/off switch: meta/sender.emails is "on" (default when missing) or "paused".
    The hourly sender owns lastRun, mode and note in the same doc, so we only ever merge our three fields in. */
-const EMAIL_SWITCHERS = ["Arron", "Lucia", "Florencia"];
+/* who can pause the emails, change the summary settings and preview anyone's email. Team rule: anything Arron and Lucia can see or do, Jo can too. */
+const NOTIFY_ADMINS = ["Arron", "Lucia", "Jo", "Florencia"];
 const URGENT_TYPES = ["nudge", "flag"];
 const emailsAnyway = n => !!n.urgent || URGENT_TYPES.includes(n.type);
 const emailsPaused = () => !!(S.meta.sender && S.meta.sender.emails === "paused");
-const canSwitchEmails = () => EMAIL_SWITCHERS.includes(S.me);
+const canSwitchEmails = () => NOTIFY_ADMINS.includes(S.me);
 async function setEmails(pause) {
   if (!canSwitchEmails() || pause === emailsPaused()) return false;
   const cur = before(S.meta, "sender") || {};
@@ -1034,7 +1035,7 @@ function emailsPanel() {
 const DIGEST_TZS = ["America/Toronto", "America/Argentina/Buenos_Aires", "America/Vancouver"];
 const hourTxt = h => (h % 12 || 12) + ":00 " + (h < 12 ? "am" : "pm");
 const tzTxt = z => z.split("/").pop().replace(/_/g, " ");
-/* people see their own preview; Arron, Lucia and Florencia can pick anyone */
+/* people see their own preview; NOTIFY_ADMINS can pick anyone */
 const npvPerson = () => canSwitchEmails() && PEOPLE_ORDER.includes((S.npv || {}).person) ? S.npv.person : S.me;
 /* one-on-one chat stays between the two people in it, also in a preview of someone else's email */
 function npvSafe(n) {

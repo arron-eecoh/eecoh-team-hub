@@ -121,6 +121,14 @@ const srv = http.createServer((req, res) => {
   await fl.selectOption("#npvPerson", "Lucia"); await mail(fl);
   ok(/this summary would be skipped/.test(await fl.innerText("#npvOut")), "while paused the preview says the summary would be skipped");
 
+  /* Jo can do what Arron and Lucia can */
+  const jo = await open("joanna", ROWS);
+  await jo.selectOption("#npvPerson", "Lucia"); await jo.fill("#npvSince", day(-3)); await jo.click('[data-npv="digest"]'); m = await mail(jo);
+  ok(/Hi Lucia/.test(m) && /January newsletter/.test(m) && !/cover the inbox/.test(m), "Jo can preview Lucia's summary, with other people's private messages hidden");
+  await jo.check('#digestForm input[value="Wed"]'); await jo.selectOption("#digestHour", "7"); await jo.click("#digestSave"); await jo.waitForTimeout(300);
+  s = await row(jo, "meta", "sender");
+  ok(s.digestDays.join() === "Mon,Wed,Thu" && s.digestHour === 7 && Object.keys(SENDER).every(k => JSON.stringify(s[k]) === JSON.stringify(SENDER[k])), "Jo can edit the summary settings, and the other sender fields stay");
+
   /* 5. Luciana: only her own, no settings */
   const la = await open("luciana", ROWS);
   ok(!await la.$("#npvPerson") && !await la.$("#digestForm") && /Mon and Thu/.test(await la.innerText("#digestWhen")), "Luciana sees the schedule but can't pick others or edit");
@@ -138,7 +146,7 @@ const srv = http.createServer((req, res) => {
   ok(await fr.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && [...document.querySelectorAll("a")].filter(a => a.textContent === "Open the Team Hub")[0].getBoundingClientRect().height >= 44), "iPhone 13: the email itself fits, with a big button");
   if (SHOTS) { await ph.evaluate(() => scrollBy(0, document.getElementById("npvOut").getBoundingClientRect().top - 200)); await ph.screenshot({ path: SHOTS + "/panel-phone.png" }); await ph.evaluate(() => scrollBy(0, document.getElementById("emailsSwitch").getBoundingClientRect().top - 200)); await ph.screenshot({ path: SHOTS + "/panel-phone-top.png" }); }
 
-  for (const [k, pg] of [["Lucia", lu], ["Florencia", fl], ["Luciana", la], ["phone", ph]]) ok(!pg.errs.length && await pg.evaluate(() => window.__MCP) === 0, k + ": no page errors and no send attempt " + pg.errs.join("; "));
+  for (const [k, pg] of [["Lucia", lu], ["Florencia", fl], ["Jo", jo], ["Luciana", la], ["phone", ph]]) ok(!pg.errs.length && await pg.evaluate(() => window.__MCP) === 0, k + ": no page errors and no send attempt " + pg.errs.join("; "));
   ok(outside.length === 0, "no request left the app" + (outside.length ? ": " + outside.join(", ") : ""));
   await b.close(); srv.close();
   console.log(fails ? fails + " failed" : "all passed"); process.exit(fails ? 1 : 0);
