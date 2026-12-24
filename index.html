@@ -413,6 +413,15 @@ a.ulink { color: var(--accent); text-decoration: underline; overflow-wrap: anywh
 .notif .nrow2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; width: 100%; margin-bottom: 10px; }
 .notif form .nrow2 { margin-bottom: 0; }
 .notif .btn { min-height: 36px; }
+.pracday { font-weight: 600; margin: 12px 0 2px; }
+.pracrow { display: flex; align-items: center; justify-content: space-between; gap: 4px 10px; padding: 5px 0; border-top: 1px solid var(--line); min-height: 44px; }
+.pracrow > span { min-width: 0; overflow-wrap: anywhere; }
+.pracrow .btn { flex: none; }
+.pracerr { color: var(--warn); overflow-wrap: anywhere; white-space: pre-line; }
+.nsmodes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.pracscroll { overflow-x: auto; max-height: calc(100dvh - 200px); }
+.pracscroll table { border-collapse: collapse; min-width: 720px; width: 100%; }
+.pracscroll th, .pracscroll td { text-align: left; vertical-align: top; padding: 6px 10px 6px 0; border-top: 1px solid var(--line); }
 .modal.npvwin { width: min(780px, calc(100% - 24px)); padding: 16px; }
 .npvwin .btn { min-height: 36px; }
 .npvframe { display: block; width: 100%; height: calc(100dvh - 230px); min-height: 320px; border: 1px solid var(--line); border-radius: 8px; background: #EEF1EE; }
@@ -1031,7 +1040,7 @@ function emailsPanel() {
   return '<div class="row" id="emailsSwitch" style="margin-top:10px;justify-content:space-between"><span><b>Team Hub emails: ' + (paused ? "Paused" : "On") + "</b>" +
     (s.emailsBy ? ' <span class="small muted">· changed by ' + esc(s.emailsBy) + (s.emailsAt ? " " + esc(fmtTime(s.emailsAt)) : "") + "</span>" : "") + "</span>" +
     (canSwitchEmails() ? '<button class="btn sm" type="button" data-emails="' + (paused ? "on" : "paused") + '">' + (paused ? "Turn emails back on" : "Pause emails") + "</button>" : "") + "</div>" +
-    '<p class="small muted" id="pauseNote" style="margin:6px 0 0">Pausing covers the summary email too. Urgent messages, nudges and flags always go.</p>' + notifPanel();
+    '<p class="small muted" id="pauseNote" style="margin:6px 0 0">Pausing covers the summary email too. Urgent messages, nudges and flags always go.</p>' + senderPanel() + notifPanel();
 }
 /* ---------- Notifications: rules, summary settings and a preview. Only builds emails on screen (notify-core.js), never sends. ---------- */
 const DIGEST_TZS = ["America/Toronto", "America/Argentina/Buenos_Aires", "America/Vancouver"];
@@ -1060,12 +1069,83 @@ function openNotifPreview(mode) {
     if (!n) none = "No email: no instant notice for " + who + " yet";
     else mail = NotifyCore.buildInstant(n, n.taskId ? task(n.taskId) : null, HUB_URL, { tz: set.digestTz });
   }
-  document.getElementById("modalRoot").innerHTML = '<div class="scrim" data-mclose style="z-index:21"></div><div class="modal npvwin" id="npvOut" role="dialog" aria-modal="true" aria-labelledby="npvT"><div class="row" style="justify-content:space-between"><h2 id="npvT">' + (mode === "digest" ? "Summary" : "Instant email") + " for " + esc(who === "Florencia" ? "Flor" : who) + '</h2><button class="btn" type="button" data-mclose id="npvClose">Close</button></div>' +
-    '<p class="small muted" style="margin:0 0 8px">Preview only, nothing is sent yet.</p>' + (held ? '<p class="small" style="margin:0 0 6px;color:var(--warn)">' + esc(held) + "</p>" : "") +
-    (mail ? '<p class="small" id="npvSubject" style="margin:0 0 8px;overflow-wrap:anywhere"><b>Subject:</b> ' + esc(mail.subject) + '</p><iframe id="npvFrame" class="npvframe" sandbox="" title="Email preview for ' + esc(who) + '" srcdoc="' + esc(mail.html) + '"></iframe>'
-      : '<div class="empty" id="npvNone">' + esc(none) + "</div>") + "</div>";
+  mailWindow((mode === "digest" ? "Summary" : "Instant email") + " for " + (who === "Florencia" ? "Flor" : who), "Preview only, nothing is sent yet.", held, mailBody(mail, none, who));
+}
+const mailBody = (mail, none, who) => mail ? '<p class="small" id="npvSubject" style="margin:0 0 8px;overflow-wrap:anywhere"><b>Subject:</b> ' + esc(mail.subject) + '</p><iframe id="npvFrame" class="npvframe" sandbox="" title="Email preview for ' + esc(who) + '" srcdoc="' + esc(mail.html) + '"></iframe>'
+  : '<div class="empty" id="npvNone">' + esc(none) + "</div>";
+function mailWindow(title, note, warn, body) {
+  document.getElementById("modalRoot").innerHTML = '<div class="scrim" data-mclose style="z-index:21"></div><div class="modal npvwin" id="npvOut" role="dialog" aria-modal="true" aria-labelledby="npvT"><div class="row" style="justify-content:space-between"><h2 id="npvT">' + esc(title) + '</h2><button class="btn" type="button" data-mclose id="npvClose">Close</button></div>' +
+    '<p class="small muted" style="margin:0 0 8px">' + esc(note) + "</p>" + (warn ? '<p class="small" style="margin:0 0 6px;color:var(--warn)">' + esc(warn) + "</p>" : "") + body + "</div>";
   document.getElementById("npvClose").focus();
 }
+/* ---------- New sender (netlify/lib/notify-run.mjs): the switch, and what the practice run would have done ---------- */
+const newSenderMode = () => { const m = (S.meta.sender || {}).newSender; return m === "practice" || m === "live" ? m : "off"; };
+async function setNewSender(mode) {
+  if (!canSwitchEmails() || !["off", "practice"].includes(mode) || mode === newSenderMode()) return false;
+  const cur = before(S.meta, "sender");
+  return commit([{ path: "meta/sender", before: cur, after: Object.assign({}, cur || {}, { newSender: mode, newSenderBy: S.me, newSenderAt: new Date().toISOString() }) }], mode === "practice" ? "Started the new sender's practice run" : "Turned the new sender off", { skipGate: true, noUndo: true, noNotify: true });
+}
+const pracTz = () => NotifyCore.digestSettings(S.meta.sender).digestTz;
+const pracTime = at => new Date(at).toLocaleTimeString("en-US", { timeZone: pracTz(), hour: "numeric", minute: "2-digit" }).replace(/\s/g, " ").toLowerCase();
+const pracDay = at => new Date(at).toLocaleDateString("en-US", { timeZone: pracTz(), weekday: "short", month: "short", day: "numeric" });
+const PRAC_TYPES = { assign: "new task", dm: "message", approval: "approval request", update: "task change", feedback: "Hub feedback" };
+const plural = (n, w) => n + " " + w + (n === 1 ? "" : "s");
+/* everyone sees their own lines; NOTIFY_ADMINS see everyone's */
+function pracLines() {
+  const mine = p => canSwitchEmails() || p === S.me, out = [];
+  Object.values(S.runs || {}).filter(r => r.at).sort((a, b) => b.at.localeCompare(a.at)).forEach(r => {
+    const add = (html, btn) => out.push({ at: r.at, html, btn: btn || "" }), b = (kind, i, label) => '<button class="btn sm" type="button" data-prac="' + kind + '" data-run="' + esc(r.id) + '" data-i="' + i + '">' + label + "</button>";
+    (r.digests || []).forEach((d, i) => { if (!mine(d.to)) return; const n = Object.values(d.counts || {}).reduce((x, y) => x + y, 0);
+      add(d.skipped ? "No summary for " + esc(d.to) + ": " + (d.skipped === "paused" ? "emails are paused" : "nothing new") : "Summary for " + esc(d.to) + " · " + plural(n, "item"), d.skipped ? "" : b("digest", i, "Preview")); });
+    (r.instant || []).forEach((x, i) => { if (mine(x.to)) add("Instant · " + (x.urgent ? "urgent " : "") + esc(PRAC_TYPES[x.type] || x.type || "email") + " for " + esc(x.to), b("instant", i, "Preview")); });
+    (r.hours || []).forEach((h, i) => { if (mine(h.person)) add("Hours · " + esc(h.person) + " · " + plural(h.rows, "row") + " for " + esc(h.tab), h.person === S.me || S.isOwner ? b("hours", i, "Show rows") : ""); });
+    if (canSwitchEmails() && (r.errors || []).length) add('<span class="pracerr">Problem: ' + esc(r.errors.join("\n")) + "</span>");
+  });
+  return out;
+}
+function senderPanel() {
+  if (!window.NotifyCore) return "";
+  const s = S.meta.sender || {}, mode = newSenderMode(), can = canSwitchEmails(), st = S.meta.notifyPractice || {}, err = st.lastError, names = { off: "Off", practice: "Practice run", live: "Live" }, lines = pracLines(), max = S.pracAll ? lines.length : 20;
+  const late = mode === "practice" && Date.now() - new Date(st.lastRunAt && st.lastRunAt > (s.newSenderAt || "") ? st.lastRunAt : s.newSenderAt || Date.now()).getTime() > 45 * 60000;
+  let day = "";
+  return '<div id="newSender" class="notif"><h3 style="font-size:16px">New sender: ' + names[mode] + "</h3>" +
+    (can ? '<div class="nsmodes" role="group" aria-label="New sender">' + ["off", "practice"].map(m => '<button class="btn sm' + (m === mode ? " pri" : "") + '" type="button" data-newsender="' + m + '" aria-pressed="' + (m === mode) + '">' + names[m] + "</button>").join("") + '<button class="btn sm" type="button" disabled aria-describedby="nsLive">Live</button></div>' +
+      '<p class="small muted" id="nsLive" style="margin:6px 0 0">Live: Needs Arron\'s setup (Google account and send permission)</p>' : "") +
+    '<p class="small" style="margin:8px 0 0">The practice run works out every 15 minutes what the new sender would do. <b>It sends no email and writes to no sheet.</b> The current sender keeps working as always.</p>' +
+    (s.newSenderBy ? '<p class="small muted" style="margin:4px 0 0">Changed by ' + esc(s.newSenderBy) + (s.newSenderAt ? " " + esc(fmtTime(s.newSenderAt)) : "") + "</p>" : "") +
+    '<p class="small" id="pracLast" style="margin:8px 0 0"><b>Last run:</b> ' + (st.lastRunAt ? esc(pracDay(st.lastRunAt) + ", " + pracTime(st.lastRunAt)) : "not yet") + (late ? ' <span class="pracerr">It should run every 15 minutes, so something may be wrong.</span>' : "") + "</p>" +
+    (err && err.at ? '<p class="small" id="pracError" style="margin:4px 0 0"><b>Last error:</b> ' + esc(pracDay(err.at) + ", " + pracTime(err.at)) + (err.at < st.lastRunAt ? ' <span class="muted">(later runs were fine)</span>' : "") + (can ? '<br><span class="pracerr">' + esc(err.text) + "</span>" : "") + "</p>" : "") +
+    '<div id="pracList"><h3 style="font-size:16px;margin-top:14px">Practice run</h3><p class="small muted" style="margin:2px 0 0">What it would have done in the last 14 days. Times are ' + esc(tzTxt(pracTz())) + " time.</p>" +
+    (lines.length ? lines.slice(0, max).map(l => { const d = pracDay(l.at), h = d !== day ? '<div class="small pracday">' + esc(d) + "</div>" : ""; day = d; return h + '<div class="pracrow small"><span><span class="num muted">' + esc(pracTime(l.at)) + "</span> · " + l.html + "</span>" + l.btn + "</div>"; }).join("") + (lines.length > max ? '<button class="btn sm" type="button" data-pracall style="margin-top:8px">Show all ' + lines.length + "</button>" : "")
+      : '<div class="empty">Nothing yet.</div>') + "</div></div>";
+}
+function openPractice(kind, runId, i) {
+  const r = (S.runs || {})[runId], x = r && ((kind === "digest" ? r.digests : kind === "instant" ? r.instant : r.hours) || [])[i]; if (!x) return;
+  const who = x.to || x.person, when = pracDay(r.at) + ", " + pracTime(r.at), name = who === "Florencia" ? "Flor" : who, set = NotifyCore.digestSettings(S.meta.sender);
+  if (!canSwitchEmails() && who !== S.me) return;
+  if (kind === "hours") {
+    const p = ((S.pracRows || {})[who] || {})[runId], t = p && (p.hours || []).find(h => h.tab === x.tab);
+    mailWindow("Hours for " + name + ", " + x.tab, "Practice run, " + when + ". Not written to any sheet.", "", t ? '<div class="pracscroll" id="pracRows" tabindex="0" role="region" aria-label="Rows"><table class="small"><thead><tr>' + ["Task/Activity", "Client ID", "Work type", "One-off or Recurring", "Starting time", "Finishing time", "Total minutes", "Date", "Notes"].map(h => '<th scope="col">' + h + "</th>").join("") + "</tr></thead><tbody>" + t.rows.map(c => "<tr>" + c.map(v => "<td>" + esc(v) + "</td>").join("") + "</tr>").join("") + "</tbody></table></div>" : '<div class="empty" id="npvNone">These rows aren\'t available.</div>');
+    return;
+  }
+  let mail = null, none = "";
+  if (kind === "instant") {
+    const n = S.notify[x.noticeIds[0]];
+    if (n) mail = NotifyCore.buildInstant(npvSafe(n), n.taskId ? task(n.taskId) : null, HUB_URL, { tz: set.digestTz }); else none = "This notice is too old to show. Subject: " + x.subject;
+  } else {
+    /* the notices it had then, even if they've been read since */
+    const ids = new Set(x.noticeIds), list = [...ids].map(id => S.notify[id]).filter(Boolean).map(n => Object.assign({}, npvSafe(n), { read: false }));
+    mail = NotifyCore.buildDigest({ person: who, notices: list, tasks: tasks(), since: x.since, now: r.at, hubUrl: HUB_URL, tz: set.digestTz, holds: holdIds(), clients: clients(), days: set.digestDays });
+    if (mail.skip) { mail = null; none = "Nothing left to show: its tasks and notices have changed since. Subject: " + x.subject; }
+  }
+  mailWindow((kind === "digest" ? "Summary" : "Instant email") + " for " + name, "Practice run, " + when + ". Not sent." + (kind === "digest" ? " Tasks show as they are now, so numbers can differ from that moment." : ""), "", mailBody(mail && Object.assign({}, mail, { subject: x.subject }), none, who));
+}
+document.addEventListener("click", e => {
+  const m = e.target.closest("[data-newsender]"), p = e.target.closest("[data-prac]");
+  if (m) setNewSender(m.dataset.newsender);
+  else if (p) openPractice(p.dataset.prac, p.dataset.run, +p.dataset.i);
+  else if (e.target.closest("[data-pracall]")) { S.pracAll = true; render(); }
+});
 function notifPanel() {
   if (!window.NotifyCore) return "";
   const set = NotifyCore.digestSettings(S.meta.sender), can = canSwitchEmails(), d = Object.assign({}, set, S.ndraft || {}), who = npvPerson();
@@ -3821,7 +3901,7 @@ fromHash(); renderTabs();
     reRender();
     if (key === "tasks") { refreshDrawer(); if (!snap.metadata.fromCache) { S.deepReady = true; openDeepLink(); } }
   }, e => { clearTimeout(slow); S.loaded.tasks = true; onErr(e); render(); });
-  sub("tasks", "tasks", true); sub("requests", "requests"); sub("milestones", "milestones"); sub("colors", "colors"); sub("ideas", "ideas"); sub("flags", "flags"); sub("people", "people"); sub("dates", "dates"); sub("meta", "meta"); sub("feedback", "feedback"); sub("reports", "reports");
+  sub("tasks", "tasks", true); sub("requests", "requests"); sub("milestones", "milestones"); sub("colors", "colors"); sub("ideas", "ideas"); sub("flags", "flags"); sub("people", "people"); sub("dates", "dates"); sub("meta", "meta"); sub("feedback", "feedback"); sub("reports", "reports"); sub("notifyRuns", "runs");
   db.collection("comments").orderBy("at", "desc").limit(600).onSnapshot(snap => {
     const next = {}; snap.docs.forEach(d => { next[d.id] = Object.assign({ id: d.id }, d.data()); }); S.comments = next; reRender();
     refreshDrawer();
@@ -3844,7 +3924,10 @@ fromHash(); renderTabs();
     Object.keys(S.time).forEach(id => { if (S.time[id]._path && S.time[id]._path.startsWith("time/" + key + "/")) delete S.time[id]; });
     snap.docs.forEach(d => { S.time[d.id] = Object.assign({ id: d.id, _path: "time/" + key + "/entries/" + d.id }, d.data()); });
     if (S.view === "hours" || S.view === "dash") render(); else renderTimer();
-  }, () => {}); };
+  }, () => {});
+    /* the practice run's tracker rows: private like the hours themselves */
+    db.collection("time/" + key + "/practice").onSnapshot(snap => { const next = {}; snap.docs.forEach(d => { next[d.id] = d.data(); }); S.pracRows = Object.assign({}, S.pracRows, { [key]: next }); }, () => {});
+  };
   if (S.uid) subTime(S.uid);
   if (S.isOwner) db.collection("time").onSnapshot(snap => { snap.docs.forEach(d => subTime(d.id)); }, () => {});
 })();

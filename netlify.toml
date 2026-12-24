@@ -6,3 +6,7 @@
 [functions]
   directory = "netlify/functions"
   node_bundler = "esbuild"
+
+# the new sender (HANDOFF.md, "New sender"): does nothing unless it's switched on in the Hub. Times are UTC, any quarter hour works.
+[functions."notify-run"]
+  schedule = "*/15 * * * *"

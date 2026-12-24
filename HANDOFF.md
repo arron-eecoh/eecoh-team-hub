@@ -24,7 +24,7 @@ One table: `public.docs (col text, id text, data jsonb, updated_at, updated_by, 
 - `col` is the collection path, e.g. `tasks`, `meta`, `time/Lucia/entries`. `id` is the doc id. `data` is the document.
 - RLS: any signed-in team member can read and write. Anonymous users get nothing.
 - Realtime publication includes `docs`, with replica identity full.
-- Collections: people, tasks, milestones, requests, notify, comments, ideas, flags, dates, colors, log, meta (clients, trackers, needed, sender, backup), time/<Name>/entries.
+- Collections: people, tasks, milestones, requests, notify, comments, ideas, flags, dates, colors, log, meta (clients, trackers, needed, sender, notifyPractice, backup), notifyRuns, time/<Name>/entries, time/<Name>/practice.
 
 Edge function `admin-reset` (verify_jwt off; it checks the caller's token itself): POST `{email, password}`. Only arron@eecoh.ca and lucia@eecoh.ca may call it, and only for the five team emails.
 
@@ -113,11 +113,43 @@ Five Supabase auth users: arron@, lucia@, florencia@, luciana@, joanna@ (all eec
 
 - Who can do what: one list, `NOTIFY_ADMINS` in index.html, covers the pause switch, the summary settings and "pick anyone". Team rule: anything Arron and Lucia can see or do, Jo can too.
 
-### Block 2 must do
-1. A Netlify scheduled function every 15 minutes (schedules run in UTC). Instant: notices with `emailed: false`, `deliveryOf` = instant and `shouldSend` true → `buildInstant`, send, then mark `emailed: true, emailedAt`.
-2. Summary: on `digestDays` at `digestHour` in `digestTz`, for each person not yet done that day and only if not paused: `buildDigest` since `lastDigest[person]` (first run: the last summary day), send unless `skip`, mark its notices `emailed: true, emailedAt`, and merge `lastDigest[person]` into `meta/sender`.
-3. Write the mark so a retry or overlapping run can't send twice, and choose a start time so the backlog of old `emailed: false` notices isn't sent.
-4. Decide what the first summary after a pause covers. Notices saved while paused have `emailSkipped: "paused"`, and `buildDigest` doesn't look at that, so unread ones would be included.
-5. Copy Hub hours to the tracker sheets, and the hourly Sheet backup, which the current sender also does in live mode.
-6. Turn off `sendNow` in index.html and Arron's sender task at the same moment the function starts, or people get both. Then retire the sender task and remove "Preview only" from the panel.
-7. Update the texts that promise an email for mentions (Messages: "they get it in their inbox and by email") and the paused line there, since mentions will come in the summary instead of right away.
+## New sender (Dec 24, 2026, block 2: PRACTICE RUN, sends nothing)
+`netlify/functions/notify-run.mjs` (every 15 minutes, scheduled in `netlify.toml`) calls `netlify/lib/notify-run.mjs`. Netlify only runs scheduled functions on the published site, so it starts after a push to main. It uses `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`. Arron's current sender is untouched and keeps doing the real work.
+
+**Modes**, in `meta/sender.newSender` (with `newSenderBy`, `newSenderAt`), switched in History and backup > "Email and tracker sender" by `NOTIFY_ADMINS`:
+- `off` (default, also when missing or unknown): reads the switch and stops.
+- `practice`: works everything out and records it. `guard()` stops any request that isn't to our own `docs` table and any write outside the practice data below.
+- `live`: refuses with "live needs Arron's setup" unless `LIVE_ENABLED` (a constant in the lib, **false**) is true and `GOOGLE_SERVICE_ACCOUNT_JSON` and `NOTIFY_SEND_AS` are set. The Hub shows it disabled. The live code is only tested against a fake Google.
+
+**What a run does**
+- Instant: notices whose delivery is instant (`deliveryOf` when the field is missing), from the moment the sender was switched on. Each run looks back one hour and skips the ids it already handled, so a notice saved a little late isn't lost.
+- Summary: during the hour `digestHour` in `digestTz` on `digestDays`, once per person per day; a failure at 8:00 is retried at 8:15, 8:30 and 8:45. It counts from that person's previous summary. Paused: no summary, and the first one afterwards has everything still unread since the last one that went out (or since the pause began).
+- Hours: entries not synced, running or deleted become rows for `meta/trackers.<Name>.sheetId`, tab = English month name of the entry's date, columns A to I (task, client, work type, one-off or recurring, start, finish, minutes, date, notes). The date is text in `meta/trackers.<Name>.dateFormat` (default D/M/YYYY).
+
+**Practice data**, the only places it writes:
+- `meta/notifyPractice`: `lastRunAt`, `lastInstantAt`, `lastDigest`, `lastError` ({ at, text }), plus `digestDay`, `digestSince` and `recentIds` for its own bookkeeping.
+- `notifyRuns/<id>`: one doc per run with something to report: `{ at, mode, instant: [{ to, subject, noticeIds, type, urgent }], digests: [{ to, subject, counts, skipped, since, noticeIds }], hours: [{ person, tab, rows }], errors }`. `rows` is only the **number** of rows. The same error isn't recorded again on every run.
+- `time/<Name>/practice/<run id>`: the rows themselves. Everyone on the team can read `notifyRuns`, but the database lets only that person and Arron read `time/<Name>/...`, so hours stay as private as in the Hours tab. `time/<Name>/practice/done` lists the entries already recorded.
+- Runs and rows older than 14 days are deleted. `notify`, time entries and `meta/sender` are never written in practice.
+
+**In the Hub**: "New sender" switch, last run, last error, and the "Practice run" list with Preview and Show rows. Everyone sees their own lines, `NOTIFY_ADMINS` everyone's; Show rows works for your own hours, and for Arron everyone's. Previews are rebuilt from the notices of that run and the tasks as they are now.
+
+**What Arron must set up**
+1. A Google Cloud service account with the Gmail API and Google Sheets API on; its JSON key in Netlify as `GOOGLE_SERVICE_ACCOUNT_JSON`. Reporting already uses that variable name: if it's set, reuse the same account.
+2. In Google Workspace admin, domain-wide delegation for that account's client ID with the scope `https://www.googleapis.com/auth/gmail.send` only. This lets the account send as anyone in the domain, so keep the key in Netlify only.
+3. `NOTIFY_SEND_AS` in Netlify: the mailbox the emails come from.
+4. Share every tracker sheet with the service account's email as editor.
+
+**Before going live, check**
+- Dates: the live run writes them as plain text (`valueInputOption=RAW`), and each sheet must be checked for how it reads them. Florencia's sheet shows 1/12/2026 read as Jan 12. Formulas that need a real date or time won't count text cells; if a sheet has those, change how that column is written first.
+- Backlog of hours: the first live run adds **every** entry that isn't marked synced. If some are already in the sheets (typed by hand), mark those entries synced first, or they'll be there twice.
+- Month tabs have no year: December 2026 and December 2027 go to the same "December" tab.
+- The hourly backup Sheet and the morning feedback line to Arron and Lucia are done by the current sender only. Move them or agree to drop them.
+
+**Switch-over, all on the same day**
+1. Set the variables above in Netlify and share the sheets.
+2. Set `LIVE_ENABLED = true` in a small reviewed change. In the same change: enable the Live button (`senderPanel`, `setNewSender`), remove `sendNow` from `queueNotify` in index.html, and update the texts that say "Preview only", "Trial mode" and, in Messages, that a mention goes "by email" right away.
+3. Turn off Arron's scheduled task, then switch the new sender to Live. In that order: a gap of a few minutes is safe, both at once sends everything twice.
+4. Watch `meta/notifyLive` (same shape as the practice state) and the next Monday or Thursday summary. Live marks notices `emailed`, entries `synced`, and merges `lastRun` and `lastDigest` into `meta/sender`. The first live summary counts from the last summary day, so it can repeat things the old sender already emailed.
+
+Tests: `node tests/notify-run.test.mjs`, `node tests/browser/new-sender.test.js [screenshots folder]`. Bundle check: `npx esbuild netlify/functions/notify-run.mjs --bundle --platform=node --format=esm --outfile=/tmp/out.mjs`.
