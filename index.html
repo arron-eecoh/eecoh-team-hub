@@ -3094,8 +3094,8 @@ function entryChecks(e) {
   return out;
 }
 /* ---------- Reporting: live dashboards inside the Hub (TWWS Profit & Stock first) ----------
-   Data: docs reports/twws, saved by the daily Netlify job (netlify/lib/reports-sync.mjs) or, before the keys
-   are in, by a snapshot Claude loads. Fixed costs: meta/reportCosts, edited by Arron, Lucia and Jo.
+   Data: docs reports/twws. Shopify numbers: the daily Netlify job (netlify/lib/reports-sync.mjs). Ad spend and stock
+   tracker: a daily Claude task. Fixed costs: meta/reportCosts, edited by Arron, Lucia and Jo.
    Every number marked "estimated" comes from these costs, not from an invoice. */
 const REPORT_TABS = [
   { id: "twws", name: "TWWS Profit & Stock", live: true },
@@ -3182,11 +3182,18 @@ function reportCard(key, title, say, body, est) {
     '<div class="rcm"><button class="btn sm ghost" type="button" data-repcm="' + key + '" aria-expanded="' + open + '">' + (cm.length ? "Comments (" + cm.length + ")" : "Comment") + "</button>" +
     (open ? '<div class="thread">' + cm.map(cmtHTML).join("") + "</div>" + composer(target, "Ask for another number, or comment on this chart. @tag someone.") : "") + "</div></section>";
 }
+/* who wrote what: Shopify comes from the Netlify job, Meta and the stock tracker from the daily Claude task (HANDOFF.md, "Reporting tab") */
 function srcLine(rep) {
-  const st = rep.status || {}, names = { shopify: "Shopify", meta: "Meta Ads", sheet: "Stock tracker" };
-  return Object.keys(names).map(k => { const s = st[k] || { state: "waiting" };
-    const t = s.state === "ok" ? (rep.source === "snapshot" ? "snapshot " + fmtTime(s.at) : "updated " + fmtTime(s.at)) : s.state === "error" ? "couldn't update: " + (s.note || "") : "waiting for Arron's key";
-    return '<span class="rsrc ' + (s.state === "ok" ? "ok" : s.state === "error" ? "bad" : "wait") + '" title="' + esc(s.note || "") + '"><b>' + names[k] + "</b> " + esc(t) + "</span>"; }).join("");
+  const st = rep.status || {}, line = (cls, name, t) => '<span class="rsrc ' + cls + '"><b>' + name + ":</b> " + esc(t) + "</span>";
+  const cls = state => state === "ok" ? "ok" : state === "error" ? "bad" : "wait";
+  const sh = st.shopify || {}, when = s => s.at ? fmtTime(s.at) : "";
+  const shop = line(cls(sh.state), "Shopify", sh.state === "ok" ? "updated " + when(sh) : sh.state === "error" ? "couldn't update. " + (sh.note || "") : sh.note || "waiting for its first update");
+  /* one line for both; with two times it shows the older one, so a late source isn't hidden */
+  const two = [["Meta", st.meta || {}], ["stock tracker", st.sheet || {}]], good = two.filter(([, s]) => s.state === "ok"), off = two.filter(([, s]) => s.state !== "ok");
+  const at = good.map(([, s]) => s.at).filter(Boolean).sort()[0];
+  const claude = line(cls(two.some(([, s]) => s.state === "error") ? "error" : off.length ? "waiting" : "ok"), "Meta and stock tracker",
+    "daily Claude task" + (at ? ", " + fmtTime(at) : "") + off.map(([n, s]) => s.state === "error" ? ". Couldn't update " + n + (s.note ? ": " + s.note : "") : ". No " + n + " numbers yet").join(""));
+  return shop + claude;
 }
 function vReports() {
   const tab = REPORT_TABS.find(t => t.id === S.repTab) || REPORT_TABS[0];
@@ -3195,17 +3202,17 @@ function vReports() {
   if (!tab.live) return head + tabs + '<div class="panel pad"><h3>' + esc(tab.name) + '</h3><p>' + esc(tab.what) + '</p><p class="small muted">Comes next, in the same format. Needs ' + esc(tab.needs) + ".</p></div>";
   const rep = S.reports && S.reports.twws;
   const tools = '<div class="row" style="gap:8px;margin:-4px 0 12px;flex-wrap:wrap">' + (rep ? '<span class="small">' + srcLine(rep) + "</span>" : "") + '<span style="flex:1"></span>' +
-    (canRefreshReports() ? '<button class="btn sm" type="button" data-reprefresh>Refresh now</button>' : "") + '<button class="btn sm" type="button" data-repcosts>' + (canEditCosts() ? "Cost settings" : "See cost settings") + "</button></div>";
-  if (!rep || !(rep.weeks || []).length) return head + tabs + tools + '<div class="panel pad"><p>No numbers yet. They load every morning once Arron adds the read-only keys (task "Hub reporting: create read-only keys").</p></div>';
+    (canRefreshReports() ? '<button class="btn sm" type="button" data-reprefresh title="Updates the Shopify numbers">Refresh now</button>' : "") + '<button class="btn sm" type="button" data-repcosts>' + (canEditCosts() ? "Cost settings" : "See cost settings") + "</button></div>";
+  if (!rep || !(rep.weeks || []).length) return head + tabs + tools + '<div class="panel pad"><p>No numbers yet. Shopify sales load every morning, and a daily Claude task adds Meta ad spend and the stock tracker.</p></div>';
   const C = reportCosts(), M = twwsModel(rep, C), L = M.last, P = M.prev, labels = M.weeks.map(w => w.week);
   const vs = (a, b, money) => b == null || a == null ? "" : '<span class="' + (a >= b ? "up" : "down") + '">' + (a >= b ? "▲ " : "▼ ") + (money ? cad(Math.abs(a - b)) : Math.abs(a - b)) + " vs the week before</span>";
-  const answer = L ? (M.hasAds ? "Last week (" + weekLabel(L.week) + ") each book made " + cad(L.perBook) + " after ads, so the book is <b>" + healthWord(L.perBook) + "</b>." : "Before ad spend, each book made " + cad(L.perBook) + " last week (" + weekLabel(L.week) + "), so the book is <b>" + healthWord(L.perBook) + "</b> before ads. Ad spend shows once Meta is connected.") +
+  const answer = L ? (M.hasAds ? "Last week (" + weekLabel(L.week) + ") each book made " + cad(L.perBook) + " after ads, so the book is <b>" + healthWord(L.perBook) + "</b>." : "Before ad spend, each book made " + cad(L.perBook) + " last week (" + weekLabel(L.week) + "), so the book is <b>" + healthWord(L.perBook) + "</b> before ads. Ad spend shows once the daily Claude task adds it.") +
     (M.reorderBy ? " Stock lasts about " + Math.round(M.weeksLeft) + " weeks at this pace: " + (M.reorderBy <= REAL_TODAY ? "<b>reorder from China now</b>." : "reorder from China by <b>" + fmtY(M.reorderBy) + "</b>.") : "") : "";
   const kpi = (label, val, sub, cls) => '<div class="panel pad rkpi"><div class="small muted">' + esc(label) + '</div><div class="rbig ' + (cls || "") + '">' + val + '</div><div class="small">' + (sub || "") + "</div></div>";
   const kpis = '<div class="rkpis">' +
     kpi("Profit per book, last week" + (M.hasAds ? "" : " (before ads)"), L ? cad(L.perBook) : "—", P ? vs(L.perBook, P.perBook, true) : "", L && L.perBook < 0 ? "bad" : L && L.perBook < 3 ? "warn" : "ok") +
     kpi("Books sold, last week", L ? L.books : "—", P ? vs(L.books, P.books) : "") +
-    kpi("Ad spend per book vs break-even", M.hasAds && L ? cad(L.adPerBook) : "—", M.hasAds && L ? "Break-even " + cad(L.breakEven) : "Waiting for the Meta key. Break-even now: " + (L ? cad(L.breakEven) : "—"), M.hasAds && L && L.adPerBook > L.breakEven ? "bad" : "") +
+    kpi("Ad spend per book vs break-even", M.hasAds && L ? cad(L.adPerBook) : "—", M.hasAds && L ? "Break-even " + cad(L.breakEven) : "No ad spend yet. Break-even now: " + (L ? cad(L.breakEven) : "—"), M.hasAds && L && L.adPerBook > L.breakEven ? "bad" : "") +
     kpi("Books in stock", M.onHand.toLocaleString("en-CA"), M.reorderBy ? "Reorder by " + fmtY(M.reorderBy) : "", M.reorderBy && M.reorderBy <= addWork(REAL_TODAY, 10) ? "warn" : "") + "</div>";
   const cards = [
     reportCard("profit", M.hasAds ? "Profit per week" : "Profit per week, before ads", L ? "Last week: " + cad(M.hasAds ? L.profit : L.beforeAds, 0) + " on " + L.books + " books." : "", svgChart(labels, [{ name: M.hasAds ? "Profit" : "Profit before ads", values: M.weeks.map(w => M.hasAds ? w.profit : w.beforeAds), color: "var(--accent)" }], { money: true, aria: "Profit per week" }), true),
@@ -3215,11 +3222,11 @@ function vReports() {
     reportCard("books", "Books sold per week: US vs Canada", L ? "Last week: " + L.us + " to the US, " + L.ca + " to Canada" + (L.other ? ", " + L.other + " without a shipping country (pop-ups, pickups)" : "") + "." : "",
       svgChart(labels, [{ name: "Canada", values: M.weeks.map(w => w.ca), color: "var(--p-arron)" }, { name: "US", values: M.weeks.map(w => w.us), color: "var(--p-luciana)" }, { name: "No country", values: M.weeks.map(w => w.other), color: "var(--p-none)" }], { stack: true, aria: "Books sold per week" })),
     reportCard("perorder", "Books per order", L ? "Last week: " + (Math.round(L.perOrder * 100) / 100) + " books per order." : "", svgChart(labels, [{ name: "Books per order", values: M.weeks.map(w => Math.round(w.perOrder * 100) / 100), color: "var(--p-lucia)" }], { aria: "Books per order" })),
-    reportCard("ads", "Ad spend per book vs break-even", M.hasAds ? "Above the dashed line, a book loses money after ads." : "Ad spend shows here once Meta is connected. The dashed line is the most we can spend on ads per book and still break even.",
+    reportCard("ads", "Ad spend per book vs break-even", M.hasAds ? "Above the dashed line, a book loses money after ads." : "Ad spend shows here once the daily Claude task adds it. The dashed line is the most we can spend on ads per book and still break even.",
       svgChart(labels, M.hasAds ? [{ name: "Ad spend per book", values: M.weeks.map(w => w.adPerBook), color: "var(--bad)" }, { name: "Break-even", values: M.weeks.map(w => w.breakEven), color: "var(--ok)", dash: true }] : [{ name: "Break-even per book", values: M.weeks.map(w => w.breakEven), color: "var(--ok)", dash: true }], { money: true, aria: "Ad spend per book against break-even" }), true),
     reportCard("stock", "Stock and reorder", M.reorderBy ? "Selling about " + Math.round(M.avg) + " books a week (last 4 full weeks), the " + M.onHand.toLocaleString("en-CA") + " books last about " + Math.round(M.weeksLeft) + " weeks. With " + C.lead_weeks + " weeks to get books from China and " + C.safety_weeks + " safety weeks, reorder by " + fmtY(M.reorderBy) + "." : "",
       '<div class="rflow">' + (M.wh ? [["Envoy (Canada)", M.wh.envoy], ["East (US)", M.wh.east]].map(([k, v]) => '<div class="rfrow"><span>' + k + '</span><span class="rfbar"><i style="width:' + Math.min(100, v / Math.max(1, M.onHand) * 100) + '%;background:var(--accent)"></i></span><b class="num">' + v.toLocaleString("en-CA") + "</b></div>").join("") +
-        '<p class="small muted" style="margin:6px 0 0">Per warehouse: books received minus sales outside the store (stock tracker) minus books shipped to that country (Shopify)' + (M.wh.unassigned ? "; " + M.wh.unassigned + " books sold without a country aren't split" : "") + ". Shopify's total on hand: " + M.onHand.toLocaleString("en-CA") + (M.committed ? " (" + M.committed + " waiting to ship)" : "") + ".</p>" : '<p class="small muted">Per-warehouse numbers show once the stock tracker is connected.</p>') + "</div>", !!M.wh)
+        '<p class="small muted" style="margin:6px 0 0">Per warehouse: books received minus sales outside the store (stock tracker) minus books shipped to that country (Shopify)' + (M.wh.unassigned ? "; " + M.wh.unassigned + " books sold without a country aren't split" : "") + ". Shopify's total on hand: " + M.onHand.toLocaleString("en-CA") + (M.committed ? " (" + M.committed + " waiting to ship)" : "") + ".</p>" : '<p class="small muted">Per-warehouse numbers show once the daily Claude task adds the stock tracker.</p>') + "</div>", !!M.wh)
   ].join("");
   return head + tabs + tools + '<div class="panel pad ranswer">' + answer + "</div>" + kpis + '<div class="rgrid2">' + cards + "</div>" +
     '<p class="small muted" style="margin-top:12px">Full weeks only (Monday to Sunday), so a partial week never looks like a drop. Money in CAD. "Estimated" numbers use the cost settings; keep them up to date when an invoice or rate changes.</p>';
@@ -3244,13 +3251,13 @@ function openReportCosts() {
 async function refreshReports(btn) {
   if (!canRefreshReports()) return;
   if (btn) { btn.disabled = true; btn.textContent = "Refreshing…"; }
-  let msg = "Updated.";
+  let msg = "Shopify numbers updated.";
   try {
     const s = window.HUB_SB && (await window.HUB_SB.auth.getSession()).data.session;
     const r = await fetch("/.netlify/functions/reports-refresh", { method: "POST", headers: { authorization: "Bearer " + (s ? s.access_token : "") } });
     const j = await r.json().catch(() => ({}));
-    if (r.status === 503 || r.status === 404) msg = "Refresh starts working once Arron adds the keys.";
-    else if (!r.ok) msg = j.error || "Some sources couldn't update. See the line above the charts.";
+    if (r.status === 503 || r.status === 404) msg = "Refresh isn't set up on this site yet.";
+    else { const sh = (j.status && j.status.shopify) || {}; if (!r.ok || sh.state !== "ok") msg = j.error || (sh.note ? "Shopify didn't update. " + sh.note : "Shopify didn't update. See the line above the charts."); }
   } catch (e) { msg = "Couldn't reach the refresh. Try again in a minute."; }
   if (btn) { btn.disabled = false; btn.textContent = "Refresh now"; }
   toast(msg);

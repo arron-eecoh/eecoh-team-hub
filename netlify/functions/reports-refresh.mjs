@@ -1,4 +1,4 @@
-/* "Refresh now" in the Hub's Reporting tab. Only Arron, Lucia, Jo and Florencia can call it, signed in to the Hub.
+/* "Refresh now" in the Hub's Reporting tab: the Shopify step only. Only Arron, Lucia, Jo and Florencia can call it, signed in to the Hub.
    POST with the user's Supabase access token: Authorization: Bearer <token>. */
 import { runSync } from "../lib/reports-sync.mjs";
 const ALLOWED = ["arron@eecoh.ca", "lucia@eecoh.ca", "joanna@eecoh.ca", "florencia@eecoh.ca"];

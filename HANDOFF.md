@@ -78,11 +78,21 @@ Five Supabase auth users: arron@, lucia@, florencia@, luciana@, joanna@ (all eec
 
 ## Reporting tab (Dec 18, 2026)
 - Tab "Reporting" (`vReports` in index.html). First dashboard: TWWS Profit & Stock, in Arron's format (answer first, key numbers against a target, full weeks only, comments on each chart). Email, Website and ChatGPT tabs are placeholders.
-- Data: one record, `reports/twws` in `public.docs`: weekly Shopify sales by country, all-time sold by country, Shopify stock, the stock tracker's Summary numbers, Meta weekly ad spend (`ads`), and `status` per source (ok / waiting / error).
-- Daily job: `netlify/functions/reports-sync.mjs` (5:00 am Toronto) and "Refresh now" (`reports-refresh.mjs`, only Arron, Lucia, Jo, Florencia), both using `netlify/lib/reports-sync.mjs`. Needs these Netlify environment variables: SHOPIFY_ADMIN_TOKEN, SHOPIFY_STORE_DOMAIN, META_ACCESS_TOKEN, META_AD_ACCOUNT_ID, GOOGLE_SERVICE_ACCOUNT_JSON, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY. A source without its key keeps its last numbers and shows "waiting".
-- Until the keys are in, Claude can load a snapshot into `reports/twws` (`source: "snapshot"`).
+- Data: one record, `reports/twws` in `public.docs`, with two writers. Each one changes only its own fields and keeps the rest (merge, never replace):
+
+  | Writer | When | Fields |
+  |---|---|---|
+  | Netlify job `reports-sync.mjs`, and "Refresh now" (`reports-refresh.mjs`) | Daily at 10:00 UTC (5:00 am Toronto, 6:00 in summer), or on click | `weeks` (sales by week and country), `sold` (all-time by country), `shopify` (onHand, committed, available, price), `status.shopify`, `updatedAt`, `by`, `source` |
+  | Daily Claude task (not in this repo) | 5:23 am Toronto | `ads` (Meta spend and purchases by week), `sheet` (stock tracker Summary numbers), `status.meta`, `status.sheet` (note "Daily Claude task"), `book`, `bookRates`, `claudeSync` |
+
+- Shopify: app "EECOH Hub reporting". Netlify variables `SHOPIFY_CLIENT_ID`, `SHOPIFY_CLIENT_SECRET`, `SHOPIFY_STORE_DOMAIN` (the `….myshopify.com` one), plus `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`. There's no permanent token: every run gets a fresh one with the client credentials grant (`POST https://<store>/admin/oauth/access_token`, lasts about 24 h). It's never saved or logged, and secrets are removed from error notes. `SHOPIFY_ADMIN_TOKEN` is used only if it's set and the client id and secret aren't both there.
+- Scopes the query needs: `read_reports` (sales; Shopify also asks for Level 2 protected customer data access), `read_products` and `read_inventory` (price and stock).
+- `status.shopify`: `ok`; `waiting` ("Waiting for key: …"); `error` ("Shopify said: …", "Couldn't reach Shopify: …" or "Missing Shopify scope: …"). When it isn't ok, the last numbers stay.
+- Meta and Google: this job has no keys for them and never calls them. `googleToken` stays in `netlify/lib/reports-sync.mjs` only because the new sender imports it.
+- The job reads the record right before saving, so the Claude task's numbers aren't lost if both run close together. It isn't a lock: two saves in the same instant can still overwrite each other. The Claude task should also read right before it saves.
+- "Refresh now" runs the Shopify step only, for Arron, Lucia, Jo and Florencia (checked in the Hub and in the function). The tab's source line shows two parts: "Shopify: updated <time>" and "Meta and stock tracker: daily Claude task, <time>" (the older of the two times).
 - Fixed costs: `meta/reportCosts` (`values`, `by`, `at`), edited by Arron, Lucia and Jo in "Cost settings". Defaults come from Arron's claude.ai dashboard (Dec 6). The profit formulas are estimates from those costs and need Arron's check.
-- Tests: `node tests/reports-sync.test.mjs` and `tests/browser/reporting.test.js` (uses `reports-sample.json`, a real Dec 18 snapshot).
+- Tests: `node tests/reports-sync.test.mjs` and `node tests/browser/reporting.test.js [repo folder] [screenshots folder]` (uses `reports-sample.json`, a real Dec 18 snapshot).
 
 ## Schedule by project (Dec 22, 2026, block 1 of the new Schedule view)
 - Timeline: one button per project (not archived, with open tasks or open milestones), ordered by priority then name, plus **Overall** first. The choice is remembered per device (`sproj` in localStorage). Overall is the earlier timeline with every project, grouped by milestone.
@@ -135,7 +145,7 @@ Five Supabase auth users: arron@, lucia@, florencia@, luciana@, joanna@ (all eec
 **In the Hub**: "New sender" switch, last run, last error, and the "Practice run" list with Preview and Show rows. Everyone sees their own lines, `NOTIFY_ADMINS` everyone's; Show rows works for your own hours, and for Arron everyone's. Previews are rebuilt from the notices of that run and the tasks as they are now.
 
 **What Arron must set up**
-1. A Google Cloud service account with the Gmail API and Google Sheets API on; its JSON key in Netlify as `GOOGLE_SERVICE_ACCOUNT_JSON`. Reporting already uses that variable name: if it's set, reuse the same account.
+1. A Google Cloud service account with the Gmail API and Google Sheets API on; its JSON key in Netlify as `GOOGLE_SERVICE_ACCOUNT_JSON`. Reporting doesn't use it any more (since Dec 24, 2026).
 2. In Google Workspace admin, domain-wide delegation for that account's client ID with the scope `https://www.googleapis.com/auth/gmail.send` only. This lets the account send as anyone in the domain, so keep the key in Netlify only.
 3. `NOTIFY_SEND_AS` in Netlify: the mailbox the emails come from.
 4. Share every tracker sheet with the service account's email as editor.

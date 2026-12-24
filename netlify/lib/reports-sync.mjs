@@ -1,20 +1,18 @@
-/* Reporting data for the Hub: pulls Shopify, Meta Ads and the TWWS stock tracker Sheet with read-only keys,
-   tidies them into one small record and saves it in Supabase (public.docs, col "reports", id "twws").
-   The Hub draws the charts from that record. A source whose key is missing keeps its last numbers and shows
-   "Waiting for key", so the job can run before every key is in.
+/* Reporting data for the Hub: the Shopify numbers. Saved in Supabase (public.docs, col "reports", id "twws"); the Hub
+   draws the charts from that record.
+   This job owns only: weeks, sold, shopify, status.shopify, updatedAt, by, source. Everything else in the record (ads,
+   sheet, status.meta, status.sheet, book, bookRates, claudeSync ...) is written by the daily Claude task and is kept as is.
+   If Shopify can't be read, its last numbers stay and status.shopify.note says why.
 
    Keys (Netlify environment variables, never in the repo):
-     SHOPIFY_ADMIN_TOKEN, SHOPIFY_STORE_DOMAIN           read-only custom app
-     META_ACCESS_TOKEN, META_AD_ACCOUNT_ID               system user with ads_read
-     GOOGLE_SERVICE_ACCOUNT_JSON                         service account that can view the stock tracker
-     SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY             to save the record
-   Optional: SHOPIFY_API_VERSION, META_API_VERSION, STOCK_SHEET_ID, BOOK_SKU */
+     SHOPIFY_CLIENT_ID, SHOPIFY_CLIENT_SECRET, SHOPIFY_STORE_DOMAIN   app "EECOH Hub reporting". Every run asks for a fresh
+                                                                      token (it lasts about 24 h); never save or log it.
+     SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY                          to save the record
+   Optional: SHOPIFY_ADMIN_TOKEN (used only when the client id and secret aren't both set), SHOPIFY_API_VERSION, BOOK_SKU */
 import { createSign } from "node:crypto";
 
 export const DEFAULTS = {
   SHOPIFY_API_VERSION: "2026-10",
-  META_API_VERSION: "v24.0",
-  STOCK_SHEET_ID: "1O-o8WRSd3nwe-dX7vcUX0hfKM6SsnBooGo19iACkdD0",
   BOOK_SKU: "TWWS-BOOK-1E-EN",
   WEEKS: 12
 };
@@ -23,12 +21,13 @@ const round = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
 const COUNTRY = { Canada: "ca", "United States": "us" };
 
 /* ---------- Shopify ---------- */
-export const SHOPIFY_QUERY = (sku, weeks) => `{ wk: shopifyqlQuery(query: "FROM sales SHOW net_items_sold, net_sales, shipping_charges, orders GROUP BY week, shipping_country SINCE -${weeks}w UNTIL today ORDER BY week") { tableData { rows } parseErrors } all: shopifyqlQuery(query: "FROM sales SHOW net_items_sold GROUP BY shipping_country SINCE 2026-07-01 UNTIL today") { tableData { rows } parseErrors } inv: productVariants(first: 1, query: "sku:${sku}") { nodes { price inventoryItem { inventoryLevels(first: 10) { nodes { location { name } quantities(names: ["on_hand", "committed", "available"]) { name quantity } } } } } } }`;
+export const SHOPIFY_QUERY = (sku, weeks) => `{ wk: shopifyqlQuery(query: "FROM sales SHOW net_items_sold, net_sales, shipping_charges, orders GROUP BY week, shipping_country SINCE -${weeks}w UNTIL today ORDER BY week") { tableData { rows } parseErrors } all: shopifyqlQuery(query: "FROM sales SHOW net_items_sold GROUP BY shipping_country SINCE 2026-07-01 UNTIL today") { tableData { rows } parseErrors } inv: productVariants(first: 1, query: "sku:${sku}") { nodes { price inventoryItem { inventoryLevels(first: 10) { nodes { quantities(names: ["on_hand", "committed", "available"]) { name quantity } } } } } } }`;
 
 /* the GraphQL answer → { weeks: [{ week, ca, us, other }], sold: { ca, us, other }, shopify: { onHand, committed, available, price } } */
 export function normalizeShopify(data) {
   if (!data) throw new Error("Shopify sent no data");
-  ["wk", "all"].forEach(k => { const e = data[k] && data[k].parseErrors; if (e && e.length) throw new Error("Shopify query error: " + JSON.stringify(e)); });
+  ["wk", "all"].forEach(k => { const e = data[k] && data[k].parseErrors; if (e && e.length) throw new Error("Shopify said: query error: " + JSON.stringify(e)); });
+  ["wk", "all"].forEach(k => { if (!data[k] || !data[k].tableData) throw new Error("Shopify said: no sales data in the answer"); });
   const empty = () => ({ books: 0, sales: 0, ship: 0, orders: 0 }), byWeek = new Map();
   (data.wk.tableData.rows || []).forEach(r => {
     if (!byWeek.has(r.week)) byWeek.set(r.week, { week: r.week, ca: empty(), us: empty(), other: empty() });
@@ -47,46 +46,47 @@ export function normalizeShopify(data) {
   }
   return { weeks: [...byWeek.values()].sort((a, b) => a.week.localeCompare(b.week)), sold, shopify };
 }
-async function fetchShopify(env, f) {
-  const url = "https://" + env.SHOPIFY_STORE_DOMAIN + "/admin/api/" + (env.SHOPIFY_API_VERSION || DEFAULTS.SHOPIFY_API_VERSION) + "/graphql.json";
-  const r = await f(url, { method: "POST", headers: { "content-type": "application/json", "X-Shopify-Access-Token": env.SHOPIFY_ADMIN_TOKEN }, body: JSON.stringify({ query: SHOPIFY_QUERY(env.BOOK_SKU || DEFAULTS.BOOK_SKU, DEFAULTS.WEEKS) }) });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok || j.errors) throw new Error("Shopify " + r.status + ": " + JSON.stringify(j.errors || j).slice(0, 300));
+/* what went wrong, in Shopify's words: sign-in errors use error/error_description, GraphQL uses errors (a list or a text) */
+const shopSaid = (j, status) => {
+  const e = j.errors, t = Array.isArray(e) ? e.map(x => (x && x.message) || String(x)).join("; ") : e ? (typeof e === "string" ? e : JSON.stringify(e)) : [j.error, j.error_description].filter(Boolean).join(": ");
+  return new Error("Shopify said: " + (t ? t + (status >= 400 ? " (" + status + ")" : "") : "error " + status + " with no details"));
+};
+const callShopify = async (f, url, init) => {
+  let r; try { r = await f(url, init); } catch (e) { throw new Error("Couldn't reach Shopify: " + ((e && e.message) || e)); }
+  return { r, j: (await r.json().catch(() => null)) || {} };
+};
+/* client credentials grant → { token, scopes }. scopes is null when Shopify doesn't list them. */
+async function shopifyToken(env, f, store) {
+  const { r, j } = await callShopify(f, "https://" + store + "/admin/oauth/access_token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+    body: new URLSearchParams({ grant_type: "client_credentials", client_id: env.SHOPIFY_CLIENT_ID, client_secret: env.SHOPIFY_CLIENT_SECRET }).toString() });
+  if (!r.ok || !j.access_token) throw shopSaid(j, r.status);
+  return { token: j.access_token, scopes: typeof j.scope === "string" ? j.scope.split(/[\s,]+/).filter(Boolean) : null };
+}
+/* scopes Shopify refused for. One the token already has isn't missing (then it's another permission, like customer data). */
+function missingScopes(errors, granted) {
+  const has = s => !!granted && (granted.includes(s) || granted.includes(s.replace(/^read_/, "write_"))), out = new Set();
+  (Array.isArray(errors) ? errors : []).forEach(e => {
+    const x = (e && e.extensions) || {}, text = String(x.requiredAccess || (e && e.message) || "");
+    if (x.code === "ACCESS_DENIED" || /access denied|required access|access scope/i.test((e && e.message) || "")) (text.match(/\b(?:read|write)_[a-z_]+/g) || []).forEach(s => { if (!has(s)) out.add(s); });
+  });
+  return [...out];
+}
+async function fetchShopify(env, f, secrets) {
+  const store = String(env.SHOPIFY_STORE_DOMAIN).trim().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+  const { token, scopes } = useGrant(env) ? await shopifyToken(env, f, store) : { token: env.SHOPIFY_ADMIN_TOKEN, scopes: null };
+  secrets.push(token);
+  const url = "https://" + store + "/admin/api/" + (env.SHOPIFY_API_VERSION || DEFAULTS.SHOPIFY_API_VERSION) + "/graphql.json";
+  const { r, j } = await callShopify(f, url, { method: "POST", headers: { "content-type": "application/json", "X-Shopify-Access-Token": token }, body: JSON.stringify({ query: SHOPIFY_QUERY(env.BOOK_SKU || DEFAULTS.BOOK_SKU, DEFAULTS.WEEKS) }) });
+  if (!r.ok || j.errors) {
+    const miss = missingScopes(j.errors, scopes);
+    throw miss.length ? new Error("Missing Shopify scope: " + miss.join(", ") + ". Add it to the app \"EECOH Hub reporting\" and approve it in the store.") : shopSaid(j, r.status);
+  }
   return normalizeShopify(j.data);
 }
 
-/* ---------- Meta Ads ---------- */
-/* insights rows (7-day buckets) → { "2026-12-07": { spend, purchases } } keyed by the bucket's first day */
-export function normalizeMeta(rows) {
-  const out = {};
-  (rows || []).forEach(r => {
-    const p = (r.actions || []).find(a => a.action_type === "omni_purchase" || a.action_type === "purchase");
-    out[r.date_start] = { spend: round(num(r.spend)), purchases: p ? num(p.value) : 0 };
-  });
-  return out;
-}
-async function fetchMeta(env, f, since, until) {
-  const v = env.META_API_VERSION || DEFAULTS.META_API_VERSION, act = String(env.META_AD_ACCOUNT_ID).replace(/^act_/, "");
-  let url = "https://graph.facebook.com/" + v + "/act_" + act + "/insights?" + new URLSearchParams({ fields: "spend,actions", time_increment: "7", time_range: JSON.stringify({ since, until }), level: "account", limit: "100", access_token: env.META_ACCESS_TOKEN });
-  const rows = [];
-  for (let page = 0; url && page < 10; page++) {
-    const r = await f(url), j = await r.json().catch(() => ({}));
-    if (!r.ok || j.error) throw new Error("Meta " + r.status + ": " + ((j.error && j.error.message) || "").slice(0, 300));
-    rows.push(...(j.data || [])); url = j.paging && j.paging.next;
-  }
-  return normalizeMeta(rows);
-}
-
-/* ---------- Stock tracker (Google Sheet) ---------- */
-/* Summary tab rows → books received and sold outside the store, per warehouse */
-export function parseStockSheet(values) {
-  const find = re => (values || []).find(r => re.test(String(r[0] || "")));
-  const rec = find(/^Books received/i), out = find(/^Sold outside our store/i), shipped = find(/^Books shipped from our store/i);
-  if (!rec) throw new Error('The stock tracker has no "Books received" row on the Summary tab');
-  return { envoyReceived: num(rec[1]), eastReceived: num(rec[2]), envoyOutside: out ? num(out[1]) : 0, eastOutside: out ? num(out[2]) : 0, shippedTotal: shipped ? num(shipped[3]) : null };
-}
+/* ---------- Google sign-in: not used by Reporting, only by notify-run.mjs ---------- */
 const b64url = s => Buffer.from(s).toString("base64").replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
-/* also used by notify-run.mjs, with its own scope; subject: the mailbox to act as (domain-wide delegation) */
+/* subject: the mailbox to act as (domain-wide delegation) */
 export async function googleToken(sa, f, { scope = "https://www.googleapis.com/auth/spreadsheets.readonly", subject } = {}) {
   const now = Math.floor(Date.now() / 1000);
   const head = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" })), claim = b64url(JSON.stringify(Object.assign({ iss: sa.client_email, scope, aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600 }, subject ? { sub: subject } : {})));
@@ -95,13 +95,6 @@ export async function googleToken(sa, f, { scope = "https://www.googleapis.com/a
   const j = await r.json().catch(() => ({}));
   if (!r.ok || !j.access_token) throw new Error("Google sign-in " + r.status + ": " + (j.error_description || j.error || ""));
   return j.access_token;
-}
-async function fetchSheet(env, f) {
-  const sa = JSON.parse(env.GOOGLE_SERVICE_ACCOUNT_JSON), token = await googleToken(sa, f);
-  const r = await f("https://sheets.googleapis.com/v4/spreadsheets/" + (env.STOCK_SHEET_ID || DEFAULTS.STOCK_SHEET_ID) + "/values/" + encodeURIComponent("Summary!A1:E30"), { headers: { authorization: "Bearer " + token } });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error("Google Sheets " + r.status + ": " + ((j.error && j.error.message) || "").slice(0, 300));
-  return parseStockSheet(j.values);
 }
 
 /* ---------- Supabase ---------- */
@@ -117,23 +110,18 @@ async function sbSave(env, f, data) {
 
 /* ---------- one run ---------- */
 const has = (env, ...k) => k.every(x => env[x]);
+const useGrant = env => has(env, "SHOPIFY_CLIENT_ID", "SHOPIFY_CLIENT_SECRET");
 export async function runSync(env, { fetch: f = fetch, by = "daily job", now = new Date() } = {}) {
   if (!has(env, "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY")) return { ok: false, error: "Supabase key missing (SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)" };
+  const at = now.toISOString(), secrets = [env.SHOPIFY_CLIENT_SECRET, env.SHOPIFY_CLIENT_ID, env.SHOPIFY_ADMIN_TOKEN, env.SUPABASE_SERVICE_ROLE_KEY];
+  const clean = t => secrets.filter(x => x && x.length >= 6).reduce((s, x) => s.split(x).join("[hidden]"), String(t)).slice(0, 200);
+  const missing = (!useGrant(env) && env.SHOPIFY_ADMIN_TOKEN ? ["SHOPIFY_STORE_DOMAIN"] : ["SHOPIFY_CLIENT_ID", "SHOPIFY_CLIENT_SECRET", "SHOPIFY_STORE_DOMAIN"]).filter(k => !env[k]);
+  let fresh = {}, shopify;
+  if (missing.length) shopify = { state: "waiting", at, note: "Waiting for key: " + missing.join(", ") };
+  else try { fresh = await fetchShopify(env, f, secrets); shopify = { state: "ok", at }; }
+  catch (e) { shopify = { state: "error", at, note: clean((e && e.message) || e) }; }
+  /* read the record only now, right before saving, so something the Claude task saved while Shopify was answering isn't lost */
   const prev = (await sbGet(env, f)) || {};
-  const at = now.toISOString(), status = Object.assign({}, prev.status), next = Object.assign({}, prev);
-  /* Meta's 7-day buckets start on "since", so start on a Monday to line up with Shopify's weeks */
-  const mon = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())); mon.setUTCDate(mon.getUTCDate() - ((mon.getUTCDay() + 6) % 7) - DEFAULTS.WEEKS * 7);
-  const until = at.slice(0, 10), since = mon.toISOString().slice(0, 10);
-
-  const step = async (key, needs, run) => {
-    if (!has(env, ...needs)) { status[key] = { state: "waiting", at, note: "Waiting for key: " + needs.join(", ") }; return; }
-    try { await run(); status[key] = { state: "ok", at }; }
-    catch (e) { status[key] = { state: "error", at, note: String(e.message || e).slice(0, 300) }; }
-  };
-  await step("shopify", ["SHOPIFY_ADMIN_TOKEN", "SHOPIFY_STORE_DOMAIN"], async () => { const s = await fetchShopify(env, f); next.weeks = s.weeks; next.sold = s.sold; next.shopify = s.shopify; });
-  await step("meta", ["META_ACCESS_TOKEN", "META_AD_ACCOUNT_ID"], async () => { next.ads = await fetchMeta(env, f, since, until); });
-  await step("sheet", ["GOOGLE_SERVICE_ACCOUNT_JSON"], async () => { next.sheet = await fetchSheet(env, f); });
-  next.status = status; next.updatedAt = at; next.by = by; next.source = "sync";
-  await sbSave(env, f, next);
-  return { ok: Object.values(status).every(s => s.state !== "error"), status };
+  await sbSave(env, f, Object.assign({}, prev, fresh, { status: Object.assign({}, prev.status, { shopify }), updatedAt: at, by, source: "sync" }));
+  return { ok: shopify.state !== "error", status: { shopify } };
 }
