@@ -9,9 +9,9 @@
 
   /* ---------- rules ---------- */
   const INSTANT = ["nudge", "flag"]; /* plus anything urgent; they go out even while emails are paused */
-  const DIGEST = ["comment", "update", "decision", "dm"];
+  const DIGEST = ["comment", "mention", "dm", "update", "decision", "assign"];
 
-  /* "instant" | "digest" | "hub". Mentions, new tasks, approvals and Hub feedback stay in the Hub, and so does any type we don't know, so it can never email anyone by surprise. */
+  /* "instant" | "digest" | "hub". Approvals and Hub feedback stay in the Hub, and so does any type we don't know, so it can never email anyone by surprise. */
   function deliveryOf(n) {
     if (!n) return "hub";
     if (n.urgent) return "instant";
@@ -119,6 +119,12 @@
     const verb = r[1].replace(/^\S+ /, "").trim();
     return { title: (verb === "commented on" ? "" : upFirst(verb) + " ") + r[2], follow: !!r[3], said: r[4] };
   }
+  /* what a mention says: `Lucia on "Task": text`, `Lucia in team chat: text` or `Lucia in a one-on-one chat: text` */
+  function readMention(n, task) {
+    const s = String(n.text || ""), m = / in (team chat|a one-on-one chat): ([\s\S]*)$/.exec(s), at = m ? s.slice(0, m.index) : "";
+    if (m && !/\s/.test(at)) return { chat: m[1] === "team chat" ? "team" : "dm", said: m[2] };
+    return Object.assign({ chat: "" }, readComment(Object.assign({}, n, { text: s.replace(/^(\S+) on "/, '$1 commented on "') }), task));
+  }
   const PILL = { APPROVED: ["#5CC2A6", "#0B1713"], DECLINED: ["#E07A5F", "#1E0D07"], "CHANGES ASKED": ["#E8C27A", "#1F1606"], MOVED: ["#2A3D35", "#C9DDD4"], "YOURS NOW": ["#E8C27A", "#1F1606"], UPDATED: ["#2A3D35", "#C9DDD4"] };
   /* a change notice as { pill, before, name, after }; name is shown in bold */
   function readChange(n, person) {
@@ -130,6 +136,7 @@
       return { pill: d[0], before: who + " " + d[1], name: said ? rest.slice(0, i) : rest, after: said ? ': "' + rest.slice(i + n.from.length + 4, -1) + '"' : "" };
     }
     const m = /^([^"]*)"(.*)"([^"]*)$/.exec(s); if (!m) return { pill: "UPDATED", before: s, name: "", after: "" };
+    if (n.type === "assign") return { pill: "YOURS NOW", before: who + " gave you ", name: m[2], after: m[3] };
     if (/ reassigned $/.test(m[1]) && m[3].endsWith(" to " + person)) return { pill: "YOURS NOW", before: who + " gave you ", name: m[2], after: "" };
     return { pill: / moved $/.test(m[1]) ? "MOVED" : "UPDATED", before: m[1].startsWith(n.from + " ") ? who + m[1].slice(n.from.length) : m[1], name: m[2], after: m[3].replace(/^ to (.+) to (.+)$/, " to $1 – $2") };
   }
@@ -142,28 +149,32 @@
     const tz = tzOk(o.tz) ? o.tz : DEFAULTS.digestTz, now = o.now == null ? new Date() : new Date(o.now), today = dayIn(now, tz), person = o.person, holds = o.holds || [], hub = o.hubUrl;
     const dayOnly = /^\d{4}-\d{2}-\d{2}$/.test(o.since || ""), sinceMs = o.since && !dayOnly ? new Date(o.since).getTime() : NaN, sinceDay = dayOnly ? o.since : isNaN(sinceMs) ? "" : dayIn(sinceMs, tz);
     const fresh = n => { const at = new Date(n.at).getTime(); if (isNaN(at)) return false; return dayOnly ? dayIn(at, tz) >= o.since : isNaN(sinceMs) || at > sinceMs; };
-    const mine = asList(o.notices).filter(n => n && n.to === person && !n.read && deliveryOf(n) === "digest" && fresh(n)).sort((x, y) => new Date(y.at) - new Date(x.at));
+    const found = asList(o.notices).filter(n => n && n.to === person && !n.read && deliveryOf(n) === "digest" && fresh(n)).sort((x, y) => new Date(y.at) - new Date(x.at));
+    /* a one-on-one message that also tags the person makes two notices: the chat one counts, read or not */
+    const chats = new Set(asList(o.notices).filter(n => n && n.to === person && n.type === "dm").map(n => n.from + ": " + String(n.text || "").replace(/^URGENT: /, "").slice(String(n.from).length + 2)));
+    const mine = found.filter(n => { if (n.type !== "mention") return true; const m = readMention(n); return m.chat !== "dm" || !chats.has(n.from + ": " + m.said); });
     const all = asList(o.tasks).filter(Boolean), byId = {}, parents = new Set(); all.forEach(t => { byId[t.id] = t; if (t.parent) parents.add(t.parent); });
     const open = all.filter(t => t.owner === person && t.end && t.status !== "Done" && t.status !== "On hold" && !holds.includes(t.client) && !parents.has(t.id)).sort((x, y) => x.end < y.end ? -1 : x.end > y.end ? 1 : 0);
     const until = addDays(today, 7), late = open.filter(t => t.end < today), due = open.filter(t => t.end >= today && t.end < until);
-    const talk = mine.filter(n => n.type === "comment" || n.type === "dm"), changes = mine.filter(n => n.type === "update" || n.type === "decision"), of = k => mine.filter(n => n.type === k).length;
-    const counts = { late: late.length, due: due.length, comments: of("comment"), chat: of("dm"), updates: of("update"), decisions: of("decision") };
+    const talk = mine.filter(n => ["comment", "mention", "dm"].includes(n.type)), changes = mine.filter(n => ["update", "decision", "assign"].includes(n.type)), of = k => mine.filter(n => n.type === k).length;
+    const counts = { late: late.length, due: due.length, comments: of("comment"), mentions: of("mention"), chat: of("dm"), updates: of("update"), decisions: of("decision"), assigned: of("assign") };
     if (!late.length && !due.length && !mine.length) return { skip: true, subject: "", html: "", text: "", counts };
 
     /* words */
     const ed = WEEK.includes(o.edition) ? WEEK.indexOf(o.edition) : utc(today).getUTCDay(), dayName = LONG[ed], name = nick(person), next = "before next " + LONG[utc(until).getUTCDay()];
     const title = (dayName === "Monday" ? "Your week ahead, " : dayName === "Thursday" ? "Before the weekend, " : "Your week, ") + name;
     const L = late.length, D = due.length, isAre = n => n === 1 ? "is" : "are", tasksAre = n => word(n) + " " + (n === 1 ? "task is" : "tasks are");
-    const talkTxt = [counts.comments && low(word(counts.comments)) + (counts.comments === 1 ? " comment" : " comments"), counts.chat && low(word(counts.chat)) + (counts.chat === 1 ? " unread message" : " unread messages"), changes.length && low(word(changes.length)) + (changes.length === 1 ? " change" : " changes")].filter(Boolean);
+    const talkTxt = [counts.comments && low(word(counts.comments)) + (counts.comments === 1 ? " comment" : " comments"), counts.mentions && low(word(counts.mentions)) + (counts.mentions === 1 ? " mention" : " mentions"), counts.chat && low(word(counts.chat)) + (counts.chat === 1 ? " unread message" : " unread messages"), changes.length && low(word(changes.length)) + (changes.length === 1 ? " change" : " changes")].filter(Boolean);
     const lede = L && D ? tasksAre(L) + " late and " + low(word(D)) + " " + isAre(D) + " due " + next + ". Start with the late " + (L === 1 ? "one." : "ones.")
       : L ? tasksAre(L) + " late. Start with " + (L === 1 ? "that one." : "those.")
       : D ? "Nothing is late. " + tasksAre(D) + " due " + next + "."
       : "Nothing is late or due this week. You have " + (talkTxt.length > 1 ? talkTxt.slice(0, -1).join(", ") + " and " : "") + talkTxt[talkTxt.length - 1] + " to catch up on.";
     const note = "This summary only shows what changed or stayed unread " + (sinceDay ? "since the last one (" + LONG[utc(sinceDay).getUTCDay()] + ", " + shortDay(sinceDay) + ")" : "recently") + ". Check the Hub too, in case something didn't make it in here.";
-    const lead = L || D ? [L && L + " late", D && D + " due"] : talk.length ? [counts.comments && many(counts.comments, "comment", "comments"), counts.chat && many(counts.chat, "message", "messages")] : [many(changes.length, "change", "changes")];
+    const lead = L || D ? [L && L + " late", D && D + " due"] : talk.length ? [counts.comments && many(counts.comments, "comment", "comments"), counts.mentions && many(counts.mentions, "mention", "mentions"), counts.chat && many(counts.chat, "message", "messages")] : [many(changes.length, "change", "changes")];
     const subject = lead.filter(Boolean).join(", ") + " · Your " + dayName + " summary";
     const plateSub = L && D ? "Late first, then what's due " + next + "." : L ? "What's already late." : "What's due " + next + ".";
-    const talkSub = counts.comments && counts.chat ? "Comments from the team on your tasks, and chat you haven't read." : counts.comments ? "Comments from the team on your tasks." : "Chat you haven't read.";
+    const kinds = [counts.comments && "comments from the team on your tasks", counts.mentions && "messages that mention you", counts.chat && "chat you haven't read"].filter(Boolean);
+    const talkSub = upFirst(kinds.length > 1 ? kinds.slice(0, -1).join(", ") + ", and " + kinds[kinds.length - 1] : kinds[0] || "") + ".";
     const changeSub = "Decisions and changes to your tasks" + (sinceDay ? " since " + (daysBetween(sinceDay, today) < 7 ? LONG[utc(sinceDay).getUTCDay()] : shortDay(sinceDay)) : "") + ".";
     const days = (o.days && o.days.length ? o.days : DEFAULTS.digestDays).map(d => LONG[WEEK.indexOf(d)] + "s"), foot = (days.length > 1 ? days.slice(0, -1).join(", ") + " and " : "") + days[days.length - 1] + " · nothing new, no email";
     const more = list => list.length > MAX_ITEMS ? "and " + (list.length - MAX_ITEMS) + " more in the Hub" : "";
@@ -176,8 +187,9 @@
     const said = talk.slice(0, MAX_ITEMS).map(n => {
       const from = nick(n.from);
       if (n.type === "dm") { const p = n.from + ": ", s = String(n.text || ""); return { from, sub: "Chat · " + ago(n.at, now), color: "#E8C27A", said: clip(s.startsWith(p) ? s.slice(p.length) : s, 200), url: chatLink(hub, n.from) }; }
-      const c = readComment(n, byId[n.taskId]);
-      return { from, sub: clip(c.title, 100) + (c.follow ? " (you follow it)" : ""), color: c.follow ? "#A9C9BC" : "#5CC2A6", said: clip(c.said, 200), url: n.taskId ? taskLink(hub, n.taskId) : link(hub, "approvals") };
+      const c = n.type === "mention" ? readMention(n, byId[n.taskId]) : readComment(n, byId[n.taskId]);
+      if (c.chat) return { from, sub: (c.chat === "team" ? "Team chat · " : "Chat · ") + ago(n.at, now), color: "#E8C27A", said: clip(c.said, 200), url: c.chat === "team" ? link(hub, "messages") : chatLink(hub, n.from) };
+      return { from, sub: clip(c.title, 100) + (c.follow ? " (you follow it)" : ""), color: c.follow ? "#A9C9BC" : "#5CC2A6", said: clip(c.said, 200), url: n.taskId ? taskLink(hub, n.taskId) : link(hub, n.type === "mention" ? "messages" : "approvals") };
     });
     const changed = changes.slice(0, MAX_ITEMS).map(n => { const c = readChange(n, person); return { pill: c.pill, before: clip2(c.before, 200), name: clip2(c.name, 200), after: clip2(c.after, 200), url: n.taskId ? taskLink(hub, n.taskId) : link(hub, "approvals") }; });
 

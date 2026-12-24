@@ -7,7 +7,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "  ok   
 const HUB = "https://eecoh-team-hub.netlify.app", NOW = "2026-12-24T14:00:00Z" /* Thu 9:00 am in Toronto */, SINCE = "2026-12-21T13:00:00Z";
 
 /* 1. rules */
-const want = { nudge: "instant", flag: "instant", mention: "hub", assign: "hub", approval: "hub", comment: "digest", update: "digest", decision: "digest", dm: "digest", feedback: "hub" };
+const want = { nudge: "instant", flag: "instant", mention: "digest", assign: "digest", approval: "hub", comment: "digest", update: "digest", decision: "digest", dm: "digest", feedback: "hub" };
 Object.keys(want).forEach(t => ok(deliveryOf({ type: t }) === want[t], t + " → " + want[t]));
 ok(Object.keys(want).every(t => deliveryOf({ type: t, urgent: true }) === "instant"), "anything marked Urgent → instant, also a mention");
 ok(deliveryOf({ type: "update", hubOnly: true }) === "hub", "\"added you as a follower\" (hubOnly) → hub");
@@ -17,7 +17,8 @@ ok(deliveryOf({ type: "something new" }) === "hub" && deliveryOf(null) === "hub"
 /* 2. pause */
 const P = { emails: "paused" }, ON = { emails: "on" };
 ok(Object.keys(want).every(t => shouldSend({ type: t }, ON) === (want[t] !== "hub") && shouldSend({ type: t }, undefined) === (want[t] !== "hub")), "emails on (or no setting): instant and summary notices go, Hub-only never");
-ok(["mention", "assign", "approval"].every(t => !shouldSend({ type: t }, P) && !shouldSend({ type: t }, ON) && shouldSend({ type: t, urgent: true }, P)), "mentions, new tasks and approvals never go by email, unless marked Urgent");
+ok(["mention", "assign"].every(t => deliveryOf({ type: t }) !== "instant" && shouldSend({ type: t }, ON) && !shouldSend({ type: t }, P) && shouldSend({ type: t, urgent: true }, P)), "mentions and new tasks go in the summary, never right away, and wait while paused");
+ok(!shouldSend({ type: "approval" }, ON) && !shouldSend({ type: "approval" }, P), "approvals never go by email");
 ok(["nudge", "flag"].every(t => shouldSend({ type: t }, P)) && shouldSend({ type: "comment", urgent: true }, P) && shouldSend({ type: "dm", urgent: true }, P), "paused: nudges, flags and Urgent still go");
 ok(["comment", "update", "decision", "dm"].every(t => !shouldSend({ type: t }, P)), "paused: nothing goes out in a summary");
 ok(!shouldSend({ type: "update", hubOnly: true }, ON), "a Hub-only follower notice never goes");
@@ -28,7 +29,7 @@ const t = (id, item, end, x) => Object.assign({ id, item, owner: "Lucia", status
 const dig = (notices, tasks, x) => buildDigest(Object.assign({ person: "Lucia", notices, tasks, since: SINCE, now: NOW, hubUrl: HUB }, x));
 const empty = dig([], []);
 ok(empty.skip === true && Object.values(empty.counts).every(c => c === 0), "nothing to report → skip");
-ok(dig([n("a", "mention", "x"), n("b", "feedback", "x"), n("c", "update", "x", { hubOnly: true }), n("d", "comment", "x", { urgent: true }), n("e", "comment", "x", { read: true }), n("f", "comment", "x", { to: "Jo" }), n("g", "comment", "x", { at: "2026-12-20T10:00:00Z" })],
+ok(dig([n("a", "approval", "x"), n("b", "feedback", "x"), n("c", "update", "x", { hubOnly: true }), n("d", "comment", "x", { urgent: true }), n("e", "comment", "x", { read: true }), n("f", "comment", "x", { to: "Jo" }), n("g", "comment", "x", { at: "2026-12-20T10:00:00Z" })],
   [t("1", "x", "2026-12-24", { status: "Done" }), t("2", "x", "2026-12-24", { status: "On hold" }), t("3", "x", "2026-12-24", { owner: "Jo" }), t("4", "x", "2027-01-20"), t("5", "x", ""), t("6", "x", "2026-12-24", { client: "HELD" })], { holds: ["HELD"] }).skip,
   "instant, Hub-only, urgent, read, older and other people's notices, and done, on-hold (task or project), other people's, far-off and undated tasks don't count");
 
@@ -36,7 +37,7 @@ const T = [t("l1", "Set the category", "2026-12-22", { group: "GST setup", hrs: 
 const full = dig([n("a", "comment", "Jo commented on \"Cover\": looks good", { taskId: "a/b 1" }), n("b", "comment", "Luciana commented on \"Ad set\" (you follow it): first 3 are up", { taskId: "gone", from: "Luciana" }), n("c", "dm", "Jo: can we talk?", { at: "2026-12-24T11:00:00Z" }), n("d", "update", "Jo moved \"Say \"hi\" page\" to Jan 6 to Jan 8", { taskId: "u1" }), n("e", "update", "Jo reassigned \"Envoy\" from Arron to Lucia", { taskId: "u2" }), n("f", "update", "Jo closed \"Proofs\"", { taskId: "u3" }),
   n("g", "decision", "Approved and applied: Book 2 to Feb 22 (Arron: nice)", { from: "Arron" }), n("h", "decision", "Declined: Move launch", { from: "Arron" }), n("i", "decision", "Arron asked for changes: New dates (Arron: too soon)", { from: "Arron" }), n("j", "comment", "Arron approved \"Big plan\": go on", { from: "Arron" }), n("z", "comment", "old read one", { read: true }), n("y", "comment", "for Jo", { to: "Jo" })], T, { clients: [{ id: "C1", name: "Nanci B" }] });
 const has = (...x) => x.every(y => full.html.includes(y)), txt = (...x) => x.every(y => full.text.includes(y));
-ok(JSON.stringify(full.counts) === JSON.stringify({ late: 1, due: 3, comments: 3, chat: 1, updates: 3, decisions: 3 }), "counts: " + JSON.stringify(full.counts));
+ok(JSON.stringify(full.counts) === JSON.stringify({ late: 1, due: 3, comments: 3, mentions: 0, chat: 1, updates: 3, decisions: 3, assigned: 0 }), "counts: " + JSON.stringify(full.counts));
 ok(full.subject === "1 late, 3 due · Your Thursday summary", "subject leads with late and due: " + full.subject);
 ok(has("EECOH Team Hub · Thursday summary", ">Before the weekend, Lucia<", "One task is late and three are due before next Thursday. Start with the late one."), "Thursday: header, title and a sentence that starts with what's late");
 const mon = dig([n("a", "comment", "Jo commented on \"Cover\": ok")], [], { now: "2026-12-28T14:00:00Z", since: "2026-12-24T13:00:00Z", person: "Lucia" });
@@ -53,6 +54,16 @@ ok(has("Late · was due Tue Dec 22", "GST setup · 1 h planned · waiting on &qu
 ok(["Due in seven", "Finished", "Paused one", "Big task", "old read one", "for Jo"].every(x => !full.html.includes(x) && !full.text.includes(x)), "beyond 7 days, done, on hold, read, other people's items and parent tasks are out");
 ok(has(">Cover<", "&quot;looks good&quot;", ">Ad set (you follow it)<", "&quot;first 3 are up&quot;", "Chat · 3 h ago", "&quot;can we talk?&quot;", ">Approved Big plan<"), "comments and chat: who, which task, how long ago and the words");
 ok(["APPROVED: Arron approved Book 2 to Feb 22: \"nice\"", "DECLINED: Arron declined Move launch", "CHANGES ASKED: Arron asked for changes on New dates: \"too soon\"", "MOVED: Jo moved Say \"hi\" page to Jan 6 – Jan 8", "YOURS NOW: Jo gave you Envoy", "UPDATED: Jo closed Proofs"].every(x => txt(x)) && has("<b>Say &quot;hi&quot; page</b> to Jan 6 – Jan 8", ">CHANGES ASKED</span>"), "the six pills, with the task name in bold");
+
+/* mentions and new tasks */
+const mt = dig([n("a", "mention", "Jo on \"Cover\": @Lucia is \"this\" ok?", { taskId: "a/b 1" }), n("b", "mention", "Jo in team chat: @Lucia lunch?"), n("c", "mention", "Jo in a one-on-one chat: @Lucia see this"), n("d", "dm", "Jo: @Lucia see this"), n("e", "mention", "Jo in a one-on-one chat: @Lucia already read"), n("f", "dm", "Jo: @Lucia already read", { read: true }),
+  n("g", "assign", "Jo gave you \"Check Envoy\", due Fri Jan 8", { taskId: "e1" })], T.slice(0, 0).concat(T.filter(x => x.id === "a/b 1")));
+const at = (r, words) => { const i = r.html.indexOf(words); return r.html.slice(r.html.lastIndexOf('href="', i) + 6).split('"')[0]; };
+ok(mt.html.includes(">Cover<") && mt.html.includes("&quot;@Lucia is &quot;this&quot; ok?&quot;") && at(mt, "is &quot;this") === HUB + "/#task=a%2Fb%201", "a mention on a task is a card under \"What the team said\" that opens the task");
+ok(/>Team chat · \d+ (h|days?) ago</.test(mt.html) && at(mt, "lunch?") === HUB + "/#messages", "a mention in team chat says so and opens Messages");
+ok(mt.counts.mentions === 2 && mt.counts.chat === 1 && (mt.html.match(/see this/g) || []).length === 1 && !mt.html.includes("already read"), "a one-on-one message that tags you shows once, and not at all once the chat is read");
+ok(mt.text.includes("YOURS NOW: Jo gave you Check Envoy, due Fri Jan 8") && mt.html.includes("<b>Check Envoy</b>, due Fri Jan 8") && at(mt, "Check Envoy") === HUB + "/#task=e1", "a new task is a YOURS NOW row under \"What changed\" that opens the task");
+ok(mt.subject === "2 mentions, 1 message · Your Thursday summary" && mt.html.includes("Messages that mention you, and chat you haven&#39;t read."), "the subject and the line under the title name mentions: " + mt.subject);
 
 /* links */
 const near = (r, words) => { const i = r.html.indexOf(words); return r.html.slice(r.html.lastIndexOf('href="', i) + 6).split('"')[0]; };
