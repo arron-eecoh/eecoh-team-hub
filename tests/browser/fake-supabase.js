@@ -22,10 +22,12 @@
     };
     return b;
   }
+  /* window.__SIGNED_OUT starts on the sign-in screen; any password works */
+  let signedIn = !window.__SIGNED_OUT;
   const session = { access_token: "x", user: { email: ME, user_metadata: {} } };
   window.supabase = { createClient() {
     const sb = {
-      auth: { getSession: async () => ({ data: { session } }), onAuthStateChange() { return { data: { subscription: { unsubscribe() {} } } }; }, signOut: async () => ({}) },
+      auth: { getSession: async () => ({ data: { session: signedIn ? session : null } }), signInWithPassword: async () => { signedIn = true; return { data: { session }, error: null }; }, onAuthStateChange() { return { data: { subscription: { unsubscribe() {} } } }; }, signOut: async () => ({}) },
       from: t => q(t),
       realtime: { setAuth() {}, isConnected: () => true },
       channel(name) {

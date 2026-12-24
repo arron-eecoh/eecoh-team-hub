@@ -42,8 +42,8 @@ const srv = http.createServer((req, res) => {
     await pg.evaluate(a => queueNotify([{ to: a[0], type: "mention", taskId: "t1", text: a[1] }]), [who, text]); await pg.waitForTimeout(300);
   };
 
-  /* 1. Only Arron, Lucia and Florencia see the button; everyone sees the status */
-  for (const [email, can] of [["arron@eecoh.ca", true], ["lucia@eecoh.ca", true], ["florencia@eecoh.ca", true], ["luciana@eecoh.ca", false], ["joanna@eecoh.ca", false]]) {
+  /* 1. Only Arron, Lucia, Jo and Florencia see the button; everyone sees the status */
+  for (const [email, can] of [["arron@eecoh.ca", true], ["lucia@eecoh.ca", true], ["florencia@eecoh.ca", true], ["joanna@eecoh.ca", true], ["luciana@eecoh.ca", false]]) {
     const pg = await open(email, ROWS); await backup(pg);
     const st = await status(pg), btn = await switchBtn(pg);
     ok(/Team Hub emails: On/.test(st), email + " sees \"Team Hub emails: On\" in the sender panel (" + st.replace(/\n/g, " ") + ")");
@@ -98,9 +98,16 @@ const srv = http.createServer((req, res) => {
   await backup(lu);
   ok(/Team Hub emails: Paused/.test(await status(lu)), "Lucia sees Paused too (live from meta/sender)");
   await lu.close();
+  const la = await open("luciana@eecoh.ca", await rows(flo)); await backup(la);
+  ok(/Team Hub emails: Paused/.test(await status(la)) && await switchBtn(la) === "", "Luciana sees the status without a button");
+  ok(await la.evaluate(() => typeof setEmails === "function") && (await la.evaluate(() => setEmails(false))) === false && (await senderRow(la)).emails === "paused", "Luciana can't switch it even by calling setEmails");
+  await la.close();
   const jo = await open("joanna@eecoh.ca", await rows(flo)); await backup(jo);
-  ok(/Team Hub emails: Paused/.test(await status(jo)) && await switchBtn(jo) === "", "Jo sees the status without a button");
-  ok(await jo.evaluate(() => typeof setEmails === "function") && (await jo.evaluate(() => setEmails(false))) === false && (await senderRow(jo)).emails === "paused", "Jo can't switch it even by calling setEmails");
+  await jo.click("[data-emails]"); await jo.waitForTimeout(400);
+  let js = await senderRow(jo);
+  ok(js.emails === "on" && js.emailsBy === "Jo" && js.lastRun === SENDER.lastRun, "Jo can turn the emails back on, and the sender's fields stay");
+  await jo.click("[data-emails]"); await jo.waitForTimeout(400); js = await senderRow(jo);
+  ok(js.emails === "paused" && js.emailsBy === "Jo" && /Paused/.test(await status(jo)) && /Jo/.test(await status(jo)), "Jo can pause them, and the panel says who did");
   await jo.close();
 
   /* 4. The sender writes its fields while paused; turning it back on keeps them and resends nothing */
