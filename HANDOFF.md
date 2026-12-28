@@ -24,7 +24,7 @@ One table: `public.docs (col text, id text, data jsonb, updated_at, updated_by, 
 - `col` is the collection path, e.g. `tasks`, `meta`, `time/Lucia/entries`. `id` is the doc id. `data` is the document.
 - RLS: any signed-in team member can read and write. Anonymous users get nothing.
 - Realtime publication includes `docs`, with replica identity full.
-- Collections: people, tasks, milestones, requests, notify, comments, ideas, flags, dates, colors, log, meta (clients, trackers, needed, sender, notifyPractice, backup), notifyRuns, time/<Name>/entries, time/<Name>/practice.
+- Collections: people, tasks, milestones, requests, notify, comments, ideas, flags, dates, colors, log, meta (clients, trackers, needed, sender, notifyPractice, backup, changes), notifyRuns, reports, changes, time/<Name>/entries, time/<Name>/practice.
 
 Edge function `admin-reset` (verify_jwt off; it checks the caller's token itself): POST `{email, password}`. Only arron@eecoh.ca and lucia@eecoh.ca may call it, and only for the five team emails.
 
@@ -82,7 +82,7 @@ Five Supabase auth users: arron@, lucia@, florencia@, luciana@, joanna@ (all eec
 
   | Writer | When | Fields |
   |---|---|---|
-  | Netlify job `reports-sync.mjs`, and "Refresh now" (`reports-refresh.mjs`) | Daily at 10:00 UTC (5:00 am Toronto, 6:00 in summer), or on click | `weeks` (sales by week and country), `sold` (all-time by country), `shopify` (onHand, committed, available, price), `status.shopify`, `updatedAt`, `by`, `source` |
+  | Netlify job `reports-sync.mjs` (Shopify step), and "Refresh now" (`reports-refresh.mjs`) | Daily at 10:00 UTC (5:00 am Toronto, 6:00 in summer), or on click | `weeks` (sales by week and country), `sold` (all-time by country), `shopify` (onHand, committed, available, price), `status.shopify`, `updatedAt`, `by`, `source` |
   | Daily Claude task (not in this repo) | 5:23 am Toronto | `ads` (Meta spend and purchases by week), `sheet` (stock tracker Summary numbers), `status.meta`, `status.sheet` (note "Daily Claude task"), `book`, `bookRates`, `claudeSync` |
 
 - Shopify: app "EECOH Hub reporting". Netlify variables `SHOPIFY_CLIENT_ID`, `SHOPIFY_CLIENT_SECRET`, `SHOPIFY_STORE_DOMAIN` (the `….myshopify.com` one), plus `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`. There's no permanent token: every run gets a fresh one with the client credentials grant (`POST https://<store>/admin/oauth/access_token`, lasts about 24 h). It's never saved or logged, and secrets are removed from error notes. `SHOPIFY_ADMIN_TOKEN` is used only if it's set and the client id and secret aren't both there.
@@ -93,6 +93,23 @@ Five Supabase auth users: arron@, lucia@, florencia@, luciana@, joanna@ (all eec
 - "Refresh now" runs the Shopify step only, for Arron, Lucia, Jo and Florencia (checked in the Hub and in the function). The tab's source line shows two parts: "Shopify: updated <time>" and "Meta and stock tracker: daily Claude task, <time>" (the older of the two times).
 - Fixed costs: `meta/reportCosts` (`values`, `by`, `at`), edited by Arron, Lucia and Jo in "Cost settings". Defaults come from Arron's claude.ai dashboard (Dec 6). The profit formulas are estimates from those costs and need Arron's check.
 - Tests: `node tests/reports-sync.test.mjs` and `node tests/browser/reporting.test.js [repo folder] [screenshots folder]` (uses `reports-sample.json`, a real Dec 18 snapshot).
+
+### Landing page (Clarity) (Dec 28, 2026)
+- Clarity only gives out the last 1 to 3 days, so the history starts with the first daily run after this is on `main` and `CLARITY_API_TOKEN` is set in Netlify. A day that's missed can't be recovered.
+- Step "clarity" in `reports-sync.mjs` (`runSync(env, { clarity: true })`), run by the daily job only. "Refresh now" never calls Clarity. It runs side by side with Shopify; if one fails, the other is still saved.
+- Request: `GET https://www.clarity.ms/export-data/api/v1/project-live-insights?numOfDays=1`, `Authorization: Bearer <token>`. About 10 calls a day are allowed. One per run; a second only after a connection or 5xx error; none if that day is already saved. The token is never saved or logged.
+- Record `reports/clarity` (written by this job only, always merged): `days: { "YYYY-MM-DD": { sessions, users, pagesPerSession, scrollDepth, engagementSeconds, deadClicks, rageClicks, quickBacks } }`, `status { state, at, note }` (ok, waiting, error), and `raw` (the same metrics per day as Clarity sent them, numbers only, so a day can be recalculated). A number Clarity didn't send is null, not 0.
+- The answer covers the last 24 hours, about 5 am to 5 am Toronto, and is saved under the day before the run.
+- **Check on the first run, against Clarity's own dashboard.** The field names were not tested with a real answer (no token and no access to Microsoft's docs page from the session that built this). `normalizeClarity` reads: Traffic `totalSessionCount` (kept as is; bots are in `raw`), `distinctUserCount` / `distantUserCount`, `pagesPerSessionPercentage`; ScrollDepth `averageScrollDepth`; EngagementTime `activeTime`; DeadClickCount, RageClickCount and QuickbackClick `subTotal`. `activeTime` is treated as the **average seconds per session**; some sources say it's a total. If it is a total, divide by sessions there and rebuild the days from `raw`.
+- Card: weekly sessions and engagement (average per session, weighted by sessions), last 12 full weeks. A week needs all 7 days; one with a missing day is left as a gap and named under the chart.
+
+### Change log (Dec 28, 2026)
+- Collection `changes`: `{ date (YYYY-MM-DD), kind: "ad" | "price" | "landing" | "other", title, note, by, at }`. Card "Change log" in Reporting. Anyone signed in adds; people edit and delete their own, `NOTIFY_ADMINS` any. This is checked on the screen only: the database lets any signed-in team member write to `changes`, like the other shared collections. Edits keep the original `by` and `at`; who edited is in History.
+- Every chart made with `svgChart` draws its own markers (`changeMarks`): a dashed line in the week (Monday to Sunday) of each change. A change in the current week shows once that week is on the charts. The Ads / Price / Landing / Other buttons are both the legend and the filter, remembered per device (`chgHide`).
+- Written by the job, on the daily run and on "Refresh now", with `by: "daily job"`:
+  - the first entry (Landing v1_67, Dec 17), once. `meta/changes.seeded` remembers it, so deleting it doesn't bring it back.
+  - "Price $A → $B" when Shopify's book price differs from `reports/twws.shopify.price`. The date is the day it was noticed, so a change made on a Sunday can land in the next week: correct the date with Edit. If it can't be saved, the old price stays in the record and the next run tries again.
+- Tests: `node tests/reports-sync.test.mjs` (Clarity, price, first entry), `node tests/browser/report-changes.test.js [repo folder] [screenshots folder]` (both cards, markers, permissions, phone).
 
 ## Schedule by project (Dec 22, 2026, block 1 of the new Schedule view)
 - Timeline: one button per project (not archived, with open tasks or open milestones), ordered by priority then name, plus **Overall** first. The choice is remembered per device (`sproj` in localStorage). Overall is the earlier timeline with every project, grouped by milestone.

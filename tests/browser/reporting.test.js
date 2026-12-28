@@ -40,7 +40,7 @@ const srv = http.createServer((req, res) => {
   ok(/reorder from China by Nov \d+, 2027/.test(t), "reorder date with its year");
   ok(/Shopify: updated Dec 18/.test(t) && /Meta and stock tracker: daily Claude task, Dec 18.*No Meta numbers yet/.test(t), "the source lines, with Meta still missing");
   ok(!/Arron's key|Meta key|Meta is connected|tracker is connected/.test(t), "no more waiting for Meta or stock tracker keys");
-  ok(await pg.evaluate(() => document.querySelectorAll(".rcard").length === 6 && document.querySelectorAll(".rcard svg.rchart").length === 4), "six cards, four of them charts");
+  ok(await pg.evaluate(() => document.querySelectorAll(".rcard").length === 8 && document.querySelectorAll(".rcard svg.rchart").length === 4), "eight cards, four of them charts (Clarity has no full week yet)");
   ok(/Envoy \(Canada\)\s*3,256/.test(t) && /East \(US\)\s*2,071/.test(t), "stock per warehouse from the tracker and Shopify");
   ok(/No ad spend yet\. Break-even now: \$23\.78/.test(t), "no ad spend yet, break-even still shows");
   ok(await pg.evaluate(() => { const m = twwsModel(S.reports.twws, reportCosts()); return Math.abs(m.breakdown.reduce((s, x) => s + x[1], 0) - m.profitPerBook4) < 1e-9; }), "the money breakdown adds up to what's left per book");
