@@ -116,6 +116,35 @@ export async function runNotify(env, { fetch: f = fetch, now = new Date(), liveE
   try { return await run(env, { f, now, sender, live: mode === "live" }); } catch (e) { return { ok: false, mode, error: msg(e) }; }
 }
 
+/* one person's summary since a moment (ISO time) or a day, and the notices in it */
+function summaryFor(p, { notices, tasks, since, now, meta, set }) {
+  const mine = notices.filter(n => n.to === p && new Date(n.at).getTime() <= now.getTime()), sinceMs = /^\d{4}-\d{2}-\d{2}$/.test(since) ? null : new Date(since).getTime();
+  const mail = core.buildDigest({ person: p, notices: mine, tasks, since, now, hubUrl: HUB_URL, tz: set.digestTz, holds: meta.projects && Array.isArray(meta.projects.hold) ? meta.projects.hold : DEFAULT_HOLD, clients: (meta.clients && meta.clients.list) || [], days: set.digestDays });
+  const noticeIds = mine.filter(n => !n.read && core.deliveryOf(n) === "digest" && (sinceMs == null ? clock(n.at, set.digestTz).day >= since : new Date(n.at).getTime() > sinceMs)).map(n => n.id);
+  return { mail, noticeIds };
+}
+
+/* "Run practice summary now" in the Hub: everyone's summary right away, practice mode only. It saves one notifyRuns doc and nothing else,
+   so the scheduled summaries (lastDigest, digestDay, digestSince) carry on as if it never ran. */
+export async function runPracticeSummary(env, { fetch: f = fetch, now = new Date(), by = "" } = {}) {
+  if (!has(env, "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY")) return { ok: false, error: "Supabase key missing (SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)" };
+  try {
+    const db = store(env, guard(env, f)), meta = {}; (await db.list({ col: "eq.meta", id: "in.(sender,projects,clients,notifyPractice)" })).forEach(d => { meta[d.id] = d; });
+    const sender = meta.sender || {}, mode = sender.newSender === "live" ? "live" : sender.newSender === "practice" ? "practice" : "off";
+    if (mode !== "practice") return { ok: false, refused: true, mode, error: "This only works while the new sender is on Practice run" };
+    const at = now.toISOString(), set = core.digestSettings(sender), paused = core.isPaused(sender), last = (meta.notifyPractice || {}).lastDigest || {}, sinceOf = p => last[p] || core.lastDigestDay(now, sender);
+    const oldest = Math.min(...TEAM.map(p => new Date(sinceOf(p)).getTime() - DAY));
+    const [notices, tasks] = await Promise.all([db.list({ col: "eq.notify", "data->>at": "gte." + new Date(oldest).toISOString() }), db.list({ col: "eq.tasks" })]);
+    const out = { at, mode, manual: true, by, instant: [], digests: [], hours: [], errors: [] };
+    for (const p of TEAM) try {
+      const since = sinceOf(p), { mail, noticeIds } = summaryFor(p, { notices, tasks, since, now, meta, set });
+      out.digests.push(mail.skip ? { to: p, subject: "", counts: mail.counts, skipped: paused ? "paused" : "nothing new" } : { to: p, subject: mail.subject, counts: mail.counts, skipped: paused ? "paused" : "", since, noticeIds });
+    } catch (e) { out.errors.push(p + ", summary: " + msg(e)); }
+    await db.save([{ col: "notifyRuns", id: "m" + now.getTime().toString(36), data: out }]);
+    return { ok: !out.errors.length, mode, paused, digests: out.digests.filter(d => d.subject).length, errors: out.errors };
+  } catch (e) { return { ok: false, error: msg(e) }; }
+}
+
 async function run(env, { f, now, sender, live }) {
   const mode = live ? "live" : "practice", stateId = live ? "notifyLive" : "notifyPractice", db = store(env, live ? f : guard(env, f)), goog = live ? google(env, f) : null;
   const at = now.toISOString(), ms = now.getTime(), runId = "r" + ms.toString(36), errors = [];
@@ -157,14 +186,13 @@ async function run(env, { f, now, sender, live }) {
 
     /* summary */
     for (const p of due) await step(p + ", summary", async () => {
-      const since = sinceOf(p), skip = (why, counts) => { out.digests.push({ to: p, subject: "", counts: counts || {}, skipped: why }); state.digestDay[p] = local.day; if (!state.lastDigest[p]) state.digestSince[p] = since; };
-      if (paused) return skip("paused");
-      const mine = notices.filter(n => n.to === p && new Date(n.at).getTime() <= ms);
-      const mail = core.buildDigest({ person: p, notices: mine, tasks, since, now, hubUrl: HUB_URL, tz: set.digestTz, holds: meta.projects && Array.isArray(meta.projects.hold) ? meta.projects.hold : DEFAULT_HOLD, clients: (meta.clients && meta.clients.list) || [], days: set.digestDays });
-      if (mail.skip) return skip("nothing new", mail.counts);
+      const since = sinceOf(p), skip = (why, extra) => { out.digests.push(Object.assign({ to: p, subject: "", counts: {}, skipped: why }, extra)); state.digestDay[p] = local.day; if (!state.lastDigest[p]) state.digestSince[p] = since; };
+      if (paused && live) return skip("paused");
+      const { mail, noticeIds } = summaryFor(p, { notices, tasks, since, now, meta, set });
+      /* practice shows what the pause holds back; it still counts as not sent, so the next summary has it all */
+      if (paused) return skip("paused", mail.skip ? { counts: mail.counts } : { subject: mail.subject, counts: mail.counts, since, noticeIds });
+      if (mail.skip) return skip("nothing new", { counts: mail.counts });
       needAddress(p);
-      const sinceMs = /^\d{4}-\d{2}-\d{2}$/.test(since) ? null : new Date(since).getTime();
-      const noticeIds = mine.filter(n => !n.read && core.deliveryOf(n) === "digest" && (sinceMs == null ? clock(n.at, set.digestTz).day >= since : new Date(n.at).getTime() > sinceMs)).map(n => n.id);
       if (live) {
         /* noted before sending, so a problem while saving can't send it again 15 minutes later */
         state.digestDay[p] = local.day; await saveState();

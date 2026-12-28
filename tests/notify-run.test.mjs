@@ -1,6 +1,7 @@
 /* The new sender, with a fake Supabase and a fake Google, no real network: node tests/notify-run.test.mjs */
-import { runNotify, clock, fmtDate, mime, LIVE_ENABLED } from "../netlify/lib/notify-run.mjs";
+import { runNotify, runPracticeSummary, clock, fmtDate, mime, LIVE_ENABLED } from "../netlify/lib/notify-run.mjs";
 import fn from "../netlify/functions/notify-run.mjs";
+import button from "../netlify/functions/practice-summary.mjs";
 import { readFileSync } from "node:fs";
 import { generateKeyPairSync } from "node:crypto";
 
@@ -141,7 +142,45 @@ for (const v of [undefined, "off", "banana"]) { const w = world(base(...MIXED));
   ok(k.mails.length === 2 && k.sheets.length === 1 && k.get("time/Florencia/entries", "h1").synced === true, "if marking fails after sending, nothing goes out twice");
   let bad = ""; try { mime({ from: "a@b.c", to: "x@y.z\r\nBcc: q@q.q", subject: "s", text: "", html: "" }); } catch (e) { bad = e.message; } ok(bad === "Bad email address", "an address can't add email headers"); }
 
-/* 11. the schedule */
+/* 11. paused: practice records what the pause holds back, live doesn't even work it out */
+const HELD = [note("p1", "Lucia", "comment", "2026-12-19T10:00:00.000Z"), note("p2", "Lucia", "update", "2026-12-19T11:00:00.000Z"), note("p3", "Lucia", "comment", "2026-12-19T12:00:00.000Z", { read: true }), task("t1", "Lucia", "2026-12-23"), task("t2", "Lucia", "2026-12-18")];
+{ const on = world(base(...HELD)), w = world(base(...HELD)); w.rows[0].data.emails = "paused"; await on.run(MON8); await w.run(MON8, { env: GOOGLE });
+  const d = w.runs()[0].digests, l = d.find(x => x.to === "Lucia"), same = on.runs()[0].digests.find(x => x.to === "Lucia");
+  ok(l.skipped === "paused" && l.subject && JSON.stringify(Object.assign({}, l, { skipped: "" })) === JSON.stringify(same) && same.noticeIds.join() === "p1,p2", "paused practice records the same summary as when not paused, marked paused: " + JSON.stringify(l));
+  ok(Object.values(l.counts).reduce((a, b) => a + b, 0) === 4 && l.counts.late === 1 && l.counts.due === 1, "with the right counts: 1 late, 1 due, a comment and a change");
+  ok(d.length === 5 && d.every(x => x.skipped === "paused") && d.filter(x => x.subject).length === 1 && !w.state().lastDigest.Lucia && !w.runs()[0].errors.length && !w.mails.length && !w.tokens.length, "everyone is marked paused, it doesn't count as sent, and nothing leaves");
+  await w.run("2026-12-21T13:15:00.000Z"); ok(w.runs().length === 1, "recorded once, not every 15 minutes");
+  const v = world(base(...HELD)); Object.assign(v.rows[0].data, { newSender: "live", emails: "paused" }); await v.run(MON8, { env: GOOGLE, live: true }); const vd = v.runs()[0].digests;
+  ok(!v.mails.length && vd.length === 5 && vd.every(x => x.skipped === "paused" && !x.subject && !Object.keys(x.counts).length && !x.noticeIds), "live while paused: no summary, as before"); }
+
+/* 12. "Run practice summary now" */
+{ const press = async (w, email, x = {}) => {
+    const keep = { f: globalThis.fetch, l: console.log, e: Object.assign({}, process.env) }; w.auth = [];
+    globalThis.fetch = async (url, init) => { if (url !== ENV.SUPABASE_URL + "/auth/v1/user") return w.fetch(url, init); w.auth.push(init.headers.authorization); return { ok: !!email, status: email ? 200 : 401, json: async () => ({ email }) }; };
+    console.log = () => {}; Object.assign(process.env, ENV, GOOGLE);
+    try { const r = await button(new Request("https://hub.example/.netlify/functions/practice-summary", Object.assign({ method: "POST", headers: { authorization: "Bearer user-session" } }, x))); return { status: r.status, body: await r.json() }; }
+    finally { globalThis.fetch = keep.f; console.log = keep.l; for (const k of Object.keys(Object.assign({}, ENV, GOOGLE))) if (k in keep.e) process.env[k] = keep.e[k]; else delete process.env[k]; } };
+  const now = Date.now(), ago = h => new Date(now - h * 36e5).toISOString(), own = () => [note("b1", "Lucia", "comment", ago(1)), note("b2", "Lucia", "comment", ago(30 * 24)), task("t1", "Jo", "2020-01-01")];
+  for (const [email, by] of [["arron@eecoh.ca", "Arron"], ["Lucia@eecoh.ca", "Lucia"], ["joanna@eecoh.ca", "Jo"], ["florencia@eecoh.ca", "Florencia"]]) {
+    const w = world(base(...own())), s0 = JSON.stringify(w.rows), r = await press(w, email), n = w.runs()[0];
+    ok(r.status === 200 && r.body.digests === 2 && w.auth[0] === "Bearer user-session" && w.runs().length === 1 && n.manual === true && n.by === by && n.digests.length === 5 && n.digests.find(d => d.to === "Lucia").noticeIds.join() === "b1", by + " can run it, and everyone's summary is recorded");
+    ok(JSON.stringify(w.rows.filter(x => x.col !== "notifyRuns")) === s0 && w.calls.every(c => c.url.startsWith(ENV.SUPABASE_URL + "/rest/v1/docs")) && !w.mails.length && !w.sheets.length && !w.tokens.length, by + ": only the run is saved; no Gmail, Sheets or Google sign-in even with the keys set"); }
+  for (const email of ["luciana@eecoh.ca", "someone@example.com", "constructor", ""]) { const w = world(base(...own())), r = await press(w, email); ok(r.status === 403 && !w.calls.length, (email || "an expired session") + " is refused, and the database isn't touched"); }
+  { const w = world(base()), a = await press(w, "arron@eecoh.ca", { headers: {} }), b = await press(w, "arron@eecoh.ca", { method: "GET" }); ok(a.status === 403 && b.status === 405 && !w.calls.length && !w.auth.length, "without a session, or not as a POST, it's refused"); }
+  for (const v of [undefined, "off", "live"]) { const w = world(base(...own())); w.rows[0].data.newSender = v; const s0 = JSON.stringify(w.rows), r = await press(w, "arron@eecoh.ca"); ok(r.status === 409 && /Practice run/.test(r.body.error) && JSON.stringify(w.rows) === s0 && w.calls.every(c => c.m === "GET"), "newSender " + v + ": refused, nothing written"); }
+
+  const go = (w, iso) => runPracticeSummary(ENV, { fetch: w.fetch, now: new Date(iso), by: "Jo" }), of = (r, p) => r.digests.find(d => d.to === p), WED = "2026-12-23T15:00:00.000Z";
+  const rows = () => base(...HELD, note("q1", "Lucia", "comment", "2026-12-22T10:00:00.000Z"), note("q0", "Jo", "comment", "2026-12-20T10:00:00.000Z"), note("q2", "Jo", "comment", "2026-12-22T10:00:00.000Z"));
+  const w = world(rows().filter(x => x.id !== "q0")); await w.run(MON8); const s1 = JSON.stringify(w.state()); w.rows.push(note("q0", "Jo", "comment", "2026-12-20T10:00:00.000Z")); await go(w, WED); await go(w, "2026-12-23T15:01:00.000Z");
+  const m = w.runs().filter(r => r.manual);
+  ok(m.length === 2 && m.every(r => of(r, "Lucia").since === MON8 && of(r, "Lucia").noticeIds.join() === "q1" && of(r, "Jo").since === "2026-12-21" && of(r, "Jo").noticeIds.join() === "q2"), "it counts from the last practice summary, or else the last Monday or Thursday, every time it's pressed");
+  ok(JSON.stringify(w.state()) === s1, "meta/notifyPractice doesn't change");
+  const plain = world(rows()), both = world(rows()); for (const x of [plain, both]) { await x.run(MON8); if (x === both) { await go(x, WED); await go(x, "2026-12-24T12:59:00.000Z"); } await x.run("2026-12-24T13:00:00.000Z"); }
+  ok(JSON.stringify(plain.runs()) === JSON.stringify(both.runs().filter(r => !r.manual)) && JSON.stringify(plain.state()) === JSON.stringify(both.state()), "the scheduled summaries are identical with and without it");
+  const p = world(rows()); p.rows[0].data.emails = "paused"; await go(p, WED); ok(of(p.runs()[0], "Lucia").skipped === "paused" && of(p.runs()[0], "Lucia").subject && of(p.runs()[0], "Lucia").noticeIds.join() === "q1", "while paused it's marked paused too");
+  const x = world(rows(), { broken: (m, url) => /col=eq\.tasks/.test(url) }), xr = await go(x, WED); ok(!xr.ok && /500/.test(xr.error) && !x.runs().length, "if the database fails it says so and records nothing"); }
+
+/* 13. the schedule */
 { const toml = readFileSync(new URL("../netlify.toml", import.meta.url), "utf8"), save = process.env.SUPABASE_URL; delete process.env.SUPABASE_URL;
   ok(/\[functions\."notify-run"\]\s+schedule = "\*\/15 \* \* \* \*"/.test(toml), "netlify.toml runs it every 15 minutes");
   const log = console.log; console.log = () => {}; const r = await fn(); console.log = log; if (save) process.env.SUPABASE_URL = save; ok(r.status === 500 && /key missing/.test(await r.text()), "without the Supabase key the function says so"); }

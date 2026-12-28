@@ -34,7 +34,9 @@ const practice = async rows => {
   rows.find(r => r.id === "notifyPractice").data.lastRunAt = new Date(Date.now() - 6 * 6e4).toISOString();
   return rows;
 };
+const FN = { calls: [], status: 200, body: { ok: true } }; /* what the fake practice-summary answers */
 const srv = http.createServer((req, res) => {
+  if (req.url === "/.netlify/functions/practice-summary") { FN.calls.push([req.method, req.headers.authorization]); return setTimeout(() => { res.writeHead(FN.status, { "content-type": "application/json" }); res.end(JSON.stringify(FN.body)); }, 300); }
   let p = decodeURIComponent(req.url.split("?")[0]); if (p === "/") p = "/index.html";
   if (p === "/supabase.js") { res.writeHead(200, { "content-type": "text/javascript" }); return res.end(fs.readFileSync(FAKE)); }
   const f = path.join(ROOT, p); if (p === "/sw.js" || !fs.existsSync(f)) { res.writeHead(404); return res.end(); }
@@ -112,7 +114,18 @@ const srv = http.createServer((req, res) => {
   const le = await open("Luciana", E); ok(/Last error/.test(await le.innerText("#pracError")) && !/tracker sheet/.test(await le.innerText("#newSender")), "Luciana sees that there was an error, not other people's details");
   const F = JSON.parse(JSON.stringify(E)), sf = F.find(r => r.id === "notifyPractice").data; sf.lastRunAt = new Date(Date.now() - 2 * 36e5).toISOString(); const js = await open("Jo", F); ok(/something may be wrong/.test(await js.innerText("#pracLast")), "a sender that stopped running is pointed out");
 
-  /* 6. phone */
+  /* 6. paused, and "Run practice summary now" */
+  const H = JSON.parse(JSON.stringify(DATA)), run = H.find(r => r.col === "notifyRuns" && r.data.digests.some(d => d.to === "Lucia" && d.subject)); H.find(r => r.id === "sender").data.emails = "paused"; run.data.digests.forEach(d => { d.skipped = "paused"; });
+  const pa = await open("Florencia", H), pt = await list(pa); ok(/Summary for Lucia · Would be skipped while paused · 4 items\s+Preview/.test(pt) && /No summary for Jo: emails are paused/.test(pt), "a paused summary shows what it would have sent");
+  await line(pa, "Summary for Lucia ·").locator("button").click(); ok(/two options in the doc/.test(await mail(pa)), "and Preview opens it"); await shut(pa); if (SHOTS) await shot(pa, "practice-paused");
+  const now = pa.locator("[data-pracnow]"); await now.click(); ok(await now.isDisabled() && /Running/.test(await now.innerText()), "the button is off while it runs"); await pa.waitForFunction(() => /Practice summary ready/.test(document.body.innerText));
+  ok(FN.calls.length === 1 && FN.calls[0].join() === "POST,Bearer x" && await now.isEnabled(), "Run practice summary now asks the function once, signed in");
+  await pa.evaluate(d => window.__remoteEdit("notifyRuns", "m1", d), Object.assign({}, run.data, { at: new Date().toISOString(), manual: true, by: "Florencia" })); await pa.waitForTimeout(300); ok(/Summary for Lucia · Would be skipped while paused · 4 items · run by hand/.test(await list(pa)), "its lines appear by themselves, marked run by hand");
+  for (const [status, body, re] of [[409, { error: "This only works while the new sender is on Practice run" }, /had a problem: This only works while/], [404, {}, /isn't set up on this site yet/]]) { Object.assign(FN, { status, body }); await now.click(); await pa.waitForFunction(s => new RegExp(s).test(document.body.innerText), re.source); ok(true, "a " + status + " is explained"); }
+  const n0 = FN.calls.length, ls = await open("Luciana", H); ok(await ls.locator("[data-pracnow]").count() === 0 && await ls.evaluate(() => runPracticeNow()) === false && FN.calls.length === n0, "Luciana has no button and can't run it from the console");
+  for (const m of ["off", "live"]) { const O = JSON.parse(JSON.stringify(H)); O.find(r => r.id === "sender").data.newSender = m; const op = await open("Arron", O); ok(await op.locator("[data-pracnow]").count() === 0 && await op.evaluate(() => runPracticeNow()) === false && FN.calls.length === n0, "no button when the new sender is " + m); }
+
+  /* 7. phone */
   const ph = await open("Florencia", DATA, devices["iPhone 13"]); ok(await ph.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "fits the phone without sideways scrolling"); if (SHOTS) await shot(ph, "practice-phone");
   await line(ph, "Hours · Florencia").locator("button").click(); ok(await ph.evaluate(() => { const r = document.getElementById("npvOut").getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && document.getElementById("pracRows").scrollWidth > document.getElementById("pracRows").clientWidth; }), "on a phone the rows scroll inside their window");
 
