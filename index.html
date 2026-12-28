@@ -1085,6 +1085,21 @@ async function setNewSender(mode) {
   const cur = before(S.meta, "sender");
   return commit([{ path: "meta/sender", before: cur, after: Object.assign({}, cur || {}, { newSender: mode, newSenderBy: S.me, newSenderAt: new Date().toISOString() }) }], mode === "practice" ? "Started the new sender's practice run" : "Turned the new sender off", { skipGate: true, noUndo: true, noNotify: true });
 }
+/* netlify/functions/practice-summary.mjs works it out; the new lines arrive by themselves, like any other run */
+async function runPracticeNow() {
+  if (!canSwitchEmails() || newSenderMode() !== "practice" || S.pracBusy) return false;
+  S.pracBusy = true; render();
+  let msg = "Practice summary ready, see the list. Nothing was sent.";
+  try {
+    const s = window.HUB_SB && (await window.HUB_SB.auth.getSession()).data.session;
+    const r = await fetch("/.netlify/functions/practice-summary", { method: "POST", headers: { authorization: "Bearer " + (s ? s.access_token : "") } });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 503 || r.status === 404) msg = "The practice summary isn't set up on this site yet.";
+    else if (!r.ok) msg = "The practice summary had a problem: " + (j.error || (j.errors || []).join("; ") || "try again in a minute.");
+  } catch (e) { msg = "Couldn't reach the practice summary. Try again in a minute."; }
+  S.pracBusy = false; render(); toast(msg);
+  return true;
+}
 const pracTz = () => NotifyCore.digestSettings(S.meta.sender).digestTz;
 const pracTime = at => new Date(at).toLocaleTimeString("en-US", { timeZone: pracTz(), hour: "numeric", minute: "2-digit" }).replace(/\s/g, " ").toLowerCase();
 const pracDay = at => new Date(at).toLocaleDateString("en-US", { timeZone: pracTz(), weekday: "short", month: "short", day: "numeric" });
@@ -1096,7 +1111,8 @@ function pracLines() {
   Object.values(S.runs || {}).filter(r => r.at).sort((a, b) => b.at.localeCompare(a.at)).forEach(r => {
     const add = (html, btn) => out.push({ at: r.at, html, btn: btn || "" }), b = (kind, i, label) => '<button class="btn sm" type="button" data-prac="' + kind + '" data-run="' + esc(r.id) + '" data-i="' + i + '">' + label + "</button>";
     (r.digests || []).forEach((d, i) => { if (!mine(d.to)) return; const n = Object.values(d.counts || {}).reduce((x, y) => x + y, 0);
-      add(d.skipped ? "No summary for " + esc(d.to) + ": " + (d.skipped === "paused" ? "emails are paused" : "nothing new") : "Summary for " + esc(d.to) + " · " + plural(n, "item"), d.skipped ? "" : b("digest", i, "Preview")); });
+      const held = d.skipped === "paused" && d.subject, hand = r.manual ? " · run by hand" : "";
+      add((d.skipped && !held ? "No summary for " + esc(d.to) + ": " + (d.skipped === "paused" ? "emails are paused" : "nothing new") : "Summary for " + esc(d.to) + (held ? " · Would be skipped while paused" : "") + " · " + plural(n, "item")) + hand, d.skipped && !held ? "" : b("digest", i, "Preview")); });
     (r.instant || []).forEach((x, i) => { if (mine(x.to)) add("Instant · " + (x.urgent ? "urgent " : "") + esc(PRAC_TYPES[x.type] || x.type || "email") + " for " + esc(x.to), b("instant", i, "Preview")); });
     (r.hours || []).forEach((h, i) => { if (mine(h.person)) add("Hours · " + esc(h.person) + " · " + plural(h.rows, "row") + " for " + esc(h.tab), h.person === S.me || S.isOwner ? b("hours", i, "Show rows") : ""); });
     if (canSwitchEmails() && (r.errors || []).length) add('<span class="pracerr">Problem: ' + esc(r.errors.join("\n")) + "</span>");
@@ -1116,6 +1132,7 @@ function senderPanel() {
     '<p class="small" id="pracLast" style="margin:8px 0 0"><b>Last run:</b> ' + (st.lastRunAt ? esc(pracDay(st.lastRunAt) + ", " + pracTime(st.lastRunAt)) : "not yet") + (late ? ' <span class="pracerr">It should run every 15 minutes, so something may be wrong.</span>' : "") + "</p>" +
     (err && err.at ? '<p class="small" id="pracError" style="margin:4px 0 0"><b>Last error:</b> ' + esc(pracDay(err.at) + ", " + pracTime(err.at)) + (err.at < st.lastRunAt ? ' <span class="muted">(later runs were fine)</span>' : "") + (can ? '<br><span class="pracerr">' + esc(err.text) + "</span>" : "") + "</p>" : "") +
     '<div id="pracList"><h3 style="font-size:16px;margin-top:14px">Practice run</h3><p class="small muted" style="margin:2px 0 0">What it would have done in the last 14 days. Times are ' + esc(tzTxt(pracTz())) + " time.</p>" +
+    (can && mode === "practice" ? '<p style="margin:8px 0"><button class="btn sm" type="button" data-pracnow aria-describedby="pracNowNote"' + (S.pracBusy ? " disabled" : "") + ">" + (S.pracBusy ? "Running…" : "Run practice summary now") + '</button><br><span class="small muted" id="pracNowNote">Everyone\'s summary up to now, only in this list. It sends nothing and doesn\'t change the scheduled ones.</span></p>' : "") +
     (lines.length ? lines.slice(0, max).map(l => { const d = pracDay(l.at), h = d !== day ? '<div class="small pracday">' + esc(d) + "</div>" : ""; day = d; return h + '<div class="pracrow small"><span><span class="num muted">' + esc(pracTime(l.at)) + "</span> · " + l.html + "</span>" + l.btn + "</div>"; }).join("") + (lines.length > max ? '<button class="btn sm" type="button" data-pracall style="margin-top:8px">Show all ' + lines.length + "</button>" : "")
       : '<div class="empty">Nothing yet.</div>') + "</div></div>";
 }
@@ -1144,6 +1161,7 @@ document.addEventListener("click", e => {
   const m = e.target.closest("[data-newsender]"), p = e.target.closest("[data-prac]");
   if (m) setNewSender(m.dataset.newsender);
   else if (p) openPractice(p.dataset.prac, p.dataset.run, +p.dataset.i);
+  else if (e.target.closest("[data-pracnow]")) runPracticeNow();
   else if (e.target.closest("[data-pracall]")) { S.pracAll = true; render(); }
 });
 function notifPanel() {

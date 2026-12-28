@@ -133,8 +133,9 @@ Five Supabase auth users: arron@, lucia@, florencia@, luciana@, joanna@ (all eec
 
 **What a run does**
 - Instant: notices whose delivery is instant (`deliveryOf` when the field is missing), from the moment the sender was switched on. Each run looks back one hour and skips the ids it already handled, so a notice saved a little late isn't lost.
-- Summary: during the hour `digestHour` in `digestTz` on `digestDays`, once per person per day; a failure at 8:00 is retried at 8:15, 8:30 and 8:45. It counts from that person's previous summary. Paused: no summary, and the first one afterwards has everything still unread since the last one that went out (or since the pause began).
+- Summary: during the hour `digestHour` in `digestTz` on `digestDays`, once per person per day; a failure at 8:00 is retried at 8:15, 8:30 and 8:45. It counts from that person's previous summary. Paused: live makes no summary; practice still builds it and records it with `skipped: "paused"`, its subject and counts, so the list shows "Would be skipped while paused · 4 items · Preview". Either way it doesn't count as sent: the first one after the pause has everything still unread since the last one that went out (or since the pause began).
 - Hours: entries not synced, running or deleted become rows for `meta/trackers.<Name>.sheetId`, tab = English month name of the entry's date, columns A to I (task, client, work type, one-off or recurring, start, finish, minutes, date, notes). The date is text in `meta/trackers.<Name>.dateFormat` (default D/M/YYYY).
+- "Run practice summary now" (`NOTIFY_ADMINS`, practice mode only): the Hub calls `netlify/functions/practice-summary.mjs`, which checks the signed-in email like `reports-refresh.mjs`, then `runPracticeSummary()` builds everyone's summary up to that moment. It counts from `lastDigest` in `meta/notifyPractice`, or else from the last summary day before today (Monday or Thursday); while paused it can therefore cover less than the scheduled one, which goes back to the start of the pause. It writes one `notifyRuns` doc (`manual: true`, `by`, id starting with "m") and nothing else, so the scheduled summaries don't change. Off or live: refused (409). Anyone else: 403. If `NOTIFY_ADMINS` changes, change `ALLOWED` in the function too.
 
 **Practice data**, the only places it writes:
 - `meta/notifyPractice`: `lastRunAt`, `lastInstantAt`, `lastDigest`, `lastError` ({ at, text }), plus `digestDay`, `digestSince` and `recentIds` for its own bookkeeping.
@@ -142,7 +143,7 @@ Five Supabase auth users: arron@, lucia@, florencia@, luciana@, joanna@ (all eec
 - `time/<Name>/practice/<run id>`: the rows themselves. Everyone on the team can read `notifyRuns`, but the database lets only that person and Arron read `time/<Name>/...`, so hours stay as private as in the Hours tab. `time/<Name>/practice/done` lists the entries already recorded.
 - Runs and rows older than 14 days are deleted. `notify`, time entries and `meta/sender` are never written in practice.
 
-**In the Hub**: "New sender" switch, last run, last error, and the "Practice run" list with Preview and Show rows. Everyone sees their own lines, `NOTIFY_ADMINS` everyone's; Show rows works for your own hours, and for Arron everyone's. Previews are rebuilt from the notices of that run and the tasks as they are now.
+**In the Hub**: "New sender" switch, last run, last error, "Run practice summary now", and the "Practice run" list with Preview and Show rows. Everyone sees their own lines, `NOTIFY_ADMINS` everyone's; Show rows works for your own hours, and for Arron everyone's. Previews are rebuilt from the notices of that run and the tasks as they are now.
 
 **What Arron must set up**
 1. A Google Cloud service account with the Gmail API and Google Sheets API on; its JSON key in Netlify as `GOOGLE_SERVICE_ACCOUNT_JSON`. Reporting doesn't use it any more (since Dec 24, 2026).
