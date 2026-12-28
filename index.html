@@ -249,6 +249,16 @@ label.f input::-webkit-date-and-time-value { text-align: left; min-height: 1.3em
 .rchart .rlab { font: 600 12px var(--mono); }
 .rleg { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); margin-bottom: 2px; }
 .rleg i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.rleg button { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); border-radius: 99px; padding: 5px 12px; min-height: 34px; color: var(--ink); }
+.rleg button[aria-pressed="false"] { color: var(--muted); text-decoration: line-through; border-style: dashed; } .rleg button[aria-pressed="false"] svg { opacity: .35; }
+.rfilter { align-items: center; margin: 0 0 12px; gap: 6px; }
+:root { --ch-ad: #D6457F; --ch-price: #5B34B8; --ch-landing: #1093B0; --ch-other: #94700F; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --ch-ad: #EB6AA0; --ch-price: #7A55E0; --ch-landing: #35A9C0; --ch-other: #977312; } }
+:root[data-theme="dark"] { --ch-ad: #EB6AA0; --ch-price: #7A55E0; --ch-landing: #35A9C0; --ch-other: #977312; }
+.rmark { cursor: help; outline: none; } .rmark .hit { stroke: transparent; pointer-events: stroke; } .rmark .halo { stroke: var(--surface); stroke-width: 3; }
+.rmark .ln { stroke-width: 1.4; stroke-dasharray: 4 3; } .rmark:hover .ln, .rmark:focus .ln { stroke-width: 2.6; } .rmark:focus .cap { stroke: var(--ink); stroke-width: 1.5; }
+.chrow { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 4px 10px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 14px; overflow-wrap: anywhere; } .chrow:first-child { border-top: 0; } .chrow > svg { margin-top: 4px; }
+.chlist { max-height: 420px; overflow: auto; }
 .rleg i.dash { background: none; border-top: 2px dashed; height: 0; width: 14px; border-radius: 0; vertical-align: 3px; }
 .rflow { display: grid; gap: 6px; }
 .rfrow { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(60px, 1fr) auto; gap: 10px; align-items: center; font-size: 14px; }
@@ -680,7 +690,7 @@ const S = { tasks: {}, ideas: {}, flags: {}, people: {}, dates: {}, comments: {}
   f: { owner: "All", client: "All", group: "All", q: "", hideDone: true },
   list: { status: "open", due: "", sort: "end", sel: new Set() },
   sched: "gantt", dayW: 46, collapsed: {}, cal: null, calSel: null, calHidden: {}, calTasks: true,
-  hoursMonth: null, hoursPerson: "All", undo: null, autoBackup: false, backupState: "idle", backupMsg: "", restorePreview: null, openRebalance: null, peers: [], room: null, requests: {}, milestones: {}, feedback: {}, fbf: "new", fbSort: (() => { try { return localStorage.getItem("hub-fbsort") || "date"; } catch (e) { return "date"; } })(), dash: "hours", dashP: "week", sproj: "", pzoom: "all", gx: null, calMs: true, colors: {}, crit: false, drawerWide: (() => { try { return localStorage.getItem("hub-dwide") !== "0"; } catch (e) { return true; } })(), bellOpen: false };
+  hoursMonth: null, hoursPerson: "All", undo: null, autoBackup: false, backupState: "idle", backupMsg: "", restorePreview: null, openRebalance: null, peers: [], room: null, requests: {}, milestones: {}, feedback: {}, changes: {}, chgHide: {}, fbf: "new", fbSort: (() => { try { return localStorage.getItem("hub-fbsort") || "date"; } catch (e) { return "date"; } })(), dash: "hours", dashP: "week", sproj: "", pzoom: "all", gx: null, calMs: true, colors: {}, crit: false, drawerWide: (() => { try { return localStorage.getItem("hub-dwide") !== "0"; } catch (e) { return true; } })(), bellOpen: false };
 const local = (() => { try { return JSON.parse(localStorage.getItem(LKEY) || "{}") || {}; } catch (e) { return {}; } })();
 if (local.me) S.me = local.me;
 if (local.autoBackup) S.autoBackup = true;
@@ -688,9 +698,10 @@ if (local.collapsed) S.collapsed = local.collapsed;
 if (local.sched) S.sched = local.sched;
 if (typeof local.sproj === "string") S.sproj = local.sproj; /* gby, colorBy and lw from older versions are ignored */
 if (local.crit) S.crit = true;
+if (local.chgHide) S.chgHide = local.chgHide;
 if (local.dayW) S.dayW = local.dayW;
 if (local.f) Object.assign(S.f, local.f);
-function saveLocal() { try { localStorage.setItem(LKEY, JSON.stringify({ me: S.me, autoBackup: S.autoBackup, collapsed: S.collapsed, sched: S.sched, dayW: S.dayW, f: S.f, sproj: S.sproj, crit: S.crit })); } catch (e) {} }
+function saveLocal() { try { localStorage.setItem(LKEY, JSON.stringify({ me: S.me, autoBackup: S.autoBackup, collapsed: S.collapsed, sched: S.sched, dayW: S.dayW, f: S.f, sproj: S.sproj, crit: S.crit, chgHide: S.chgHide })); } catch (e) {} }
 
 /* ===================== helpers ===================== */
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -873,7 +884,7 @@ function put(path, data) {
   return q;
 }
 function setSync(kind, text) { const el = document.getElementById("sync"); el.className = "sync " + kind; el.lastChild.textContent = text; }
-const MAPS = { tasks: "tasks", ideas: "ideas", flags: "flags", people: "people", dates: "dates", comments: "comments", notify: "notify", meta: "meta", requests: "requests", milestones: "milestones", colors: "colors", feedback: "feedback" };
+const MAPS = { tasks: "tasks", ideas: "ideas", flags: "flags", people: "people", dates: "dates", comments: "comments", notify: "notify", meta: "meta", requests: "requests", milestones: "milestones", colors: "colors", feedback: "feedback", changes: "changes" };
 function applyLocal(path, data) {
   const parts = path.split("/");
   if (parts[0] === "time" && parts.length === 4) { if (data === null) delete S.time[parts[3]]; else S.time[parts[3]] = Object.assign({ id: parts[3], _path: path }, data); return; }
@@ -2099,13 +2110,13 @@ function barTip(id) {
 }
 function hideTip() { const x = document.getElementById("gtip"); if (x) x.remove(); document.querySelectorAll('[aria-describedby="gtip"]').forEach(b => b.removeAttribute("aria-describedby")); }
 function showTip(bar) {
-  hideTip(); if (!S.gx || !S.gx.proj || drag || ldrag) return;
-  const x = document.createElement("div"); x.id = "gtip"; x.className = "gtip"; x.setAttribute("role", "tooltip"); x.innerHTML = barTip(bar.dataset.bar); document.body.appendChild(x); bar.setAttribute("aria-describedby", "gtip");
+  hideTip(); const mk = bar.matches(".rmark"); if (!mk && (!S.gx || !S.gx.proj || drag || ldrag)) return;
+  const x = document.createElement("div"); x.id = "gtip"; x.className = "gtip"; x.setAttribute("role", "tooltip"); x.innerHTML = mk ? markTip(bar.dataset.chg) : barTip(bar.dataset.bar); document.body.appendChild(x); bar.setAttribute("aria-describedby", "gtip");
   const r = bar.getBoundingClientRect(), w = x.offsetWidth, h = x.offsetHeight;
   x.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + "px"; x.style.top = (r.bottom + 8 + h > innerHeight ? Math.max(8, r.top - h - 8) : r.bottom + 8) + "px";
 }
-document.addEventListener("pointerover", e => { if (e.pointerType === "touch") return; const b = e.target.closest && e.target.closest("#gscroll [data-bar]"); if (b) { if (b.getAttribute("aria-describedby") !== "gtip") showTip(b); } else if (document.getElementById("gtip") && !(document.activeElement && document.activeElement.matches('[aria-describedby="gtip"]'))) hideTip(); });
-document.addEventListener("focusin", e => { const b = e.target.closest && e.target.closest("#gscroll [data-bar]"); if (b && b.matches(":focus-visible")) showTip(b); else hideTip(); });
+document.addEventListener("pointerover", e => { if (e.pointerType === "touch") return; const b = e.target.closest && e.target.closest("#gscroll [data-bar], .rmark"); if (b) { if (b.getAttribute("aria-describedby") !== "gtip") showTip(b); } else if (document.getElementById("gtip") && !(document.activeElement && document.activeElement.matches('[aria-describedby="gtip"]'))) hideTip(); });
+document.addEventListener("focusin", e => { const b = e.target.closest && e.target.closest("#gscroll [data-bar], .rmark"); if (b && (b.matches(":focus-visible") || b.matches(".rmark"))) showTip(b); else hideTip(); });
 document.addEventListener("pointerdown", hideTip); /* scrolling: the summary follows its bar while the mouse or keyboard is still on it */
 document.addEventListener("scroll", () => { const b = document.querySelector('[aria-describedby="gtip"]'); if (!b) return; if (b.matches(":hover") || b === document.activeElement) showTip(b); else hideTip(); }, true);
 function vGantt() {
@@ -3168,9 +3179,87 @@ function twwsModel(rep, C) {
 const fmtY = d => pd(d).toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric" });
 const healthWord = v => v == null ? "" : v >= 3 ? "healthy" : v >= 0 ? "thin" : "losing money";
 
+/* ---------- Change log: what changed and when, also drawn as dashed lines on every weekly chart ----------
+   Data: collection "changes" { date, kind, title, note, by, at }. The daily job adds price changes (by "daily job"). */
+const CHANGE_KINDS = { ad: "Ads", price: "Price", landing: "Landing", other: "Other" };
+const chgKind = c => CHANGE_KINDS[c.kind] ? c.kind : "other";
+const changesList = () => Object.values(S.changes).filter(c => c && /^\d{4}-\d{2}-\d{2}$/.test(c.date || "")).sort((a, b) => b.date.localeCompare(a.date) || String(b.at || "").localeCompare(String(a.at || "")));
+const canEditChange = c => !!c && (c.by === S.me || NOTIFY_ADMINS.includes(S.me));
+/* one shape per kind, so colour isn't the only cue */
+const chgShape = (k, x, y) => { const f = ' class="cap" fill="var(--ch-' + k + ')"'; return k === "ad" ? '<circle cx="' + x + '" cy="' + y + '" r="4.5"' + f + "/>" : k === "price" ? '<path d="M' + x + " " + (y - 5.5) + "l5.5 5.5l-5.5 5.5l-5.5 -5.5z\"" + f + "/>" : k === "landing" ? '<rect x="' + (x - 4.2) + '" y="' + (y - 4.2) + '" width="8.4" height="8.4"' + f + "/>" : '<path d="M' + x + " " + (y - 5) + "l5.5 9.5h-11z\"" + f + "/>"; };
+const chgIcon = k => '<svg width="13" height="13" viewBox="0 0 13 13" aria-hidden="true">' + chgShape(k, 6.5, 6.5) + "</svg>";
+const markTip = id => { const c = S.changes[id]; return c ? "<b>" + esc(c.title) + "</b>" + esc(CHANGE_KINDS[chgKind(c)] + " · " + fmtY(c.date)) + (c.note ? "<br>" + esc(c.note) : "") : ""; };
+function changeMarks(labels, x, top, bottom, chart) {
+  const by = {}; changesList().filter(c => !S.chgHide[chgKind(c)]).reverse().forEach(c => { const i = labels.indexOf(mondayOf(c.date)); if (i >= 0) (by[i] = by[i] || []).push(c); });
+  return Object.keys(by).map(i => by[i].map((c, n, all) => {
+    const k = chgKind(c), px = x(+i) + (n - (all.length - 1) / 2) * 11, l = (cl, st) => '<line class="' + cl + '" x1="' + px + '" x2="' + px + '" y1="' + top + '" y2="' + bottom + '"' + st + "/>";
+    return '<g class="rmark" tabindex="0" role="img" id="mk-' + esc(chart + "-" + c.id) + '" data-chg="' + esc(c.id) + '" data-week="' + labels[i] + '" data-kind="' + k + '" aria-label="' + esc(CHANGE_KINDS[k] + ", " + fmtY(c.date) + ": " + c.title) + '">' +
+      l("hit", ' stroke-width="' + (all.length > 1 ? 11 : 20) + '"') + l("halo", "") + l("ln", ' stroke="var(--ch-' + k + ')"') + chgShape(k, px, top - 6) + "</g>";
+  }).join("")).join("");
+}
+function changeFilter() {
+  return '<div class="rleg rfilter" role="group" aria-label="Changes shown on the charts"><span>Changes on the charts:</span>' + Object.keys(CHANGE_KINDS).map(k => '<button type="button" data-chgkind="' + k + '" aria-pressed="' + !S.chgHide[k] + '" title="Show or hide on the charts">' + chgIcon(k) + CHANGE_KINDS[k] + "</button>").join("") + "</div>";
+}
+function changeCard() {
+  const list = changesList();
+  return reportCard("changes", "Change log", "What we changed and when, newest first. Each one is a dashed line on the weekly charts once its week is over.",
+    '<div class="row" style="margin-bottom:6px"><button class="btn sm pri" type="button" data-chgadd>+ Add change</button></div>' +
+    (list.length ? '<div class="chlist">' + list.map(c => '<div class="chrow">' + chgIcon(chgKind(c)) + "<div><b>" + esc(c.title) + '</b><div class="small muted">' + esc(fmtY(c.date) + " · " + CHANGE_KINDS[chgKind(c)] + " · by " + (c.by === "Florencia" ? "Flor" : c.by || "?")) + "</div>" + (c.note ? '<div class="small">' + esc(c.note) + "</div>" : "") + "</div>" +
+      (canEditChange(c) ? '<button class="btn sm ghost" type="button" data-chgedit="' + esc(c.id) + '" aria-label="Edit ' + esc(c.title) + '">Edit</button>' : "<span></span>") + "</div>").join("") + "</div>" : '<p class="small muted">No changes yet.</p>'));
+}
+function openChange(id) {
+  const c = id ? S.changes[id] : { date: REAL_TODAY, kind: "ad", title: "", note: "" }; if (!c || (id && !canEditChange(c))) return;
+  document.getElementById("modalRoot").innerHTML = '<div class="scrim" data-mclose style="z-index:21"></div><div class="modal" role="dialog" aria-modal="true" aria-labelledby="cgT"><h2 id="cgT">' + (id ? "Edit change" : "Add a change") + '</h2><form class="fgrid" id="chgForm" style="margin-top:10px">' +
+    '<div class="f2"><label class="f">Date<input name="date" type="date" required max="' + REAL_TODAY + '" value="' + esc(c.date) + '"></label><label class="f">Kind<select name="kind">' + Object.keys(CHANGE_KINDS).map(k => '<option value="' + k + '"' + (k === chgKind(c) ? " selected" : "") + ">" + CHANGE_KINDS[k] + "</option>").join("") + "</select></label></div>" +
+    '<label class="f">Title<input name="title" required maxlength="80" value="' + esc(c.title) + '"></label><label class="f">Note (optional)<textarea name="note" maxlength="500">' + esc(c.note || "") + "</textarea></label>" +
+    '<div class="row"><button class="btn pri" type="submit">Save</button>' + (id ? '<button class="btn danger" type="button" data-chgdel="' + esc(id) + '">Delete</button>' : "") + '<button class="btn ghost" type="button" data-mclose>Cancel</button></div></form></div>';
+  const f = document.getElementById("chgForm"), v = k => f.elements[k].value.trim();
+  f.addEventListener("submit", async e => {
+    e.preventDefault(); const cur = id ? S.changes[id] : null;
+    if (id && !cur) { closeModal(); toast("Someone deleted this change meanwhile."); return; }
+    if (id && !canEditChange(cur)) return;
+    if (!v("title")) { toast("Add a title."); return; }
+    if (!v("date") || v("date") > REAL_TODAY) { toast("Pick a date up to today."); return; }
+    const cid = id || uid("ch"), prev = before(S.changes, cid);
+    const after = Object.assign({}, prev, { date: v("date"), kind: v("kind"), title: v("title"), note: v("note"), by: cur ? cur.by || "" : S.me, at: cur ? cur.at || "" : new Date().toISOString() });
+    /* the window stays open if it couldn't be saved, so nothing typed is lost */
+    if (await commit([{ path: "changes/" + cid, before: prev, after }], (id ? "Edited change: " : "Added change: ") + after.title, { skipGate: true, noNotify: true })) closeModal();
+  });
+}
+async function deleteChange(id, btn) {
+  const c = S.changes[id]; if (!canEditChange(c)) return;
+  if (!btn.dataset.sure) { btn.dataset.sure = "1"; btn.textContent = "Click again to delete"; return; }
+  closeModal(); await commit([{ path: "changes/" + id, before: before(S.changes, id), after: null }], "Deleted change: " + c.title, { skipGate: true, noNotify: true });
+}
+
+/* ---------- Landing page (Clarity): docs reports/clarity, one entry a day from the daily job ----------
+   Only full weeks (7 saved days). A week with a missing day is left as a gap, so it doesn't look like a drop. */
+function clarityModel(rec) {
+  const days = (rec && rec.days) || {}, keys = Object.keys(days).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort(), first = keys[0] || null, plus = (d, n) => { const x = pd(d); x.setDate(x.getDate() + n); return iso(x); };
+  if (!first) return { first, weeks: [], gaps: [] };
+  const start = mondayOf(first) === first ? first : plus(mondayOf(first), 7), thisMon = mondayOf(REAL_TODAY), weeks = [];
+  for (let w = start; w < thisMon; w = plus(w, 7)) {
+    const d = [0, 1, 2, 3, 4, 5, 6].map(n => days[plus(w, n)]).filter(Boolean), full = d.length === 7, sessions = full ? d.reduce((s, x) => s + (x.sessions || 0), 0) : null;
+    /* engagement: average per session, so busy days count more */
+    const e = d.filter(x => x.engagementSeconds != null && x.sessions), en = e.reduce((s, x) => s + x.sessions, 0);
+    weeks.push({ week: w, sessions, engagement: full && en ? Math.round(e.reduce((s, x) => s + x.engagementSeconds * x.sessions, 0) / en) : null, missing: 7 - d.length });
+  }
+  const shown = weeks.slice(-12);
+  return { first, start, ready: plus(start, 7), weeks: shown, gaps: shown.filter(w => w.missing) };
+}
+function clarityCard() {
+  const rec = (S.reports && S.reports.clarity) || {}, st = rec.status || {}, M = clarityModel(rec), full = M.weeks.filter(w => w.sessions != null), L = full[full.length - 1], labels = M.weeks.map(w => w.week);
+  const say = (M.first ? "Collecting since " + fmtY(M.first) + ". " : "Collecting starts with the next daily run. ") + (L ? "Week of " + weekLabel(L.week) + ": " + L.sessions.toLocaleString("en-CA") + " sessions" + (L.engagement != null ? ", " + L.engagement + " seconds of engagement per session" : "") + "." : "");
+  const body = L ? '<div class="small muted">Sessions per week</div>' + svgChart(labels, [{ name: "Sessions", values: M.weeks.map(w => w.sessions), color: "var(--accent)" }], { aria: "Landing page sessions per week" }) +
+    (full.some(w => w.engagement != null) ? '<div class="small muted" style="margin-top:8px">Engagement: active seconds per session</div>' + svgChart(labels, [{ name: "Seconds", values: M.weeks.map(w => w.engagement), color: "var(--accent)" }], { aria: "Landing page engagement per week" }) : "") :
+    '<div class="empty">' + (M.first ? (M.ready > REAL_TODAY ? "The first full week shows on " + fmtY(M.ready) + "." : "No week with all 7 days yet.") : "No numbers yet.") + "</div>";
+  const notes = (M.gaps.length ? '<p class="small muted" style="margin:6px 0 0">Left out, some days missing: ' + esc(M.gaps.map(w => weekLabel(w.week)).join(", ")) + ".</p>" : "") +
+    (st.state && st.state !== "ok" ? '<p class="small rsrc ' + (st.state === "error" ? "bad" : "wait") + '" style="margin:6px 0 0"><b>Clarity:</b> ' + esc((st.state === "error" ? "last try didn't work. " : "") + (st.note || "")) + "</p>" : "");
+  return reportCard("clarity", "Landing page (Clarity)", esc(say), body + notes);
+}
 /* small SVG charts (no library): line and stacked bars, with a label on the last point */
 function svgChart(labels, series, o) {
-  o = o || {}; const W = 640, H = 210, L = 46, R = 74, T = 14, B = 28, all = [].concat(...series.map(s => s.values.filter(v => v != null)));
+  o = o || {}; const W = 640, H = 210, L = 46, R = 74, T = 18, B = 28, all = [].concat(...series.map(s => s.values.filter(v => v != null)));
   if (!labels.length || !all.length) return '<div class="empty">No full weeks yet.</div>';
   const stackTop = o.stack ? labels.map((_, i) => series.reduce((s, x) => s + (x.values[i] || 0), 0)) : [];
   let lo = Math.min(0, ...all, ...(o.lines || []).map(x => x.value)), hi = Math.max(...(o.stack ? stackTop : all), ...(o.lines || []).map(x => x.value));
@@ -3192,7 +3281,9 @@ function svgChart(labels, series, o) {
   }
   (o.lines || []).forEach(l => { marks += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(l.value) + '" y2="' + y(l.value) + '" stroke="' + l.color + '" stroke-dasharray="6 4" stroke-width="1.5"/><text x="' + (W - R + 6) + '" y="' + (y(l.value) + 4) + '" class="rlab" fill="' + l.color + '">' + esc(l.name) + "</text>"; });
   const legend = series.length > 1 || (o.lines || []).length ? '<div class="rleg">' + series.map(s => '<span><i style="background:' + s.color + '"></i>' + esc(s.name) + "</span>").concat((o.lines || []).map(l => '<span><i class="dash" style="border-color:' + l.color + '"></i>' + esc(l.name) + "</span>")).join("") + "</div>" : "";
-  return legend + '<svg class="rchart" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(o.aria || "") + '">' + ticks + zero + marks + xl + "</svg>";
+  /* change markers: over bars (they'd hide the line), under lines and dots (so the dots keep their own hover) */
+  const chg = changeMarks(labels, x, T, H - B, cls(o.aria));
+  return legend + '<svg class="rchart" viewBox="0 0 ' + W + " " + H + '" role="' + (chg ? "group" : "img") + '" aria-label="' + esc(o.aria || "") + '">' + ticks + zero + (o.stack ? marks + chg : chg + marks) + xl + "</svg>";
 }
 function reportCard(key, title, say, body, est) {
   const target = "report:twws:" + key, cm = commentsOn(target), open = S.repOpen === key;
@@ -3220,8 +3311,8 @@ function vReports() {
   if (!tab.live) return head + tabs + '<div class="panel pad"><h3>' + esc(tab.name) + '</h3><p>' + esc(tab.what) + '</p><p class="small muted">Comes next, in the same format. Needs ' + esc(tab.needs) + ".</p></div>";
   const rep = S.reports && S.reports.twws;
   const tools = '<div class="row" style="gap:8px;margin:-4px 0 12px;flex-wrap:wrap">' + (rep ? '<span class="small">' + srcLine(rep) + "</span>" : "") + '<span style="flex:1"></span>' +
-    (canRefreshReports() ? '<button class="btn sm" type="button" data-reprefresh title="Updates the Shopify numbers">Refresh now</button>' : "") + '<button class="btn sm" type="button" data-repcosts>' + (canEditCosts() ? "Cost settings" : "See cost settings") + "</button></div>";
-  if (!rep || !(rep.weeks || []).length) return head + tabs + tools + '<div class="panel pad"><p>No numbers yet. Shopify sales load every morning, and a daily Claude task adds Meta ad spend and the stock tracker.</p></div>';
+    (canRefreshReports() ? '<button class="btn sm" type="button" data-reprefresh title="Updates the Shopify numbers. Clarity updates once a day.">Refresh now</button>' : "") + '<button class="btn sm" type="button" data-repcosts>' + (canEditCosts() ? "Cost settings" : "See cost settings") + "</button></div>";
+  if (!rep || !(rep.weeks || []).length) return head + tabs + tools + '<div class="panel pad"><p>No numbers yet. Shopify sales load every morning, and a daily Claude task adds Meta ad spend and the stock tracker.</p></div><div class="rgrid2" style="margin-top:12px">' + clarityCard() + changeCard() + "</div>";
   const C = reportCosts(), M = twwsModel(rep, C), L = M.last, P = M.prev, labels = M.weeks.map(w => w.week);
   const vs = (a, b, money) => b == null || a == null ? "" : '<span class="' + (a >= b ? "up" : "down") + '">' + (a >= b ? "▲ " : "▼ ") + (money ? cad(Math.abs(a - b)) : Math.abs(a - b)) + " vs the week before</span>";
   const answer = L ? (M.hasAds ? "Last week (" + weekLabel(L.week) + ") each book made " + cad(L.perBook) + " after ads, so the book is <b>" + healthWord(L.perBook) + "</b>." : "Before ad spend, each book made " + cad(L.perBook) + " last week (" + weekLabel(L.week) + "), so the book is <b>" + healthWord(L.perBook) + "</b> before ads. Ad spend shows once the daily Claude task adds it.") +
@@ -3244,9 +3335,10 @@ function vReports() {
       svgChart(labels, M.hasAds ? [{ name: "Ad spend per book", values: M.weeks.map(w => w.adPerBook), color: "var(--bad)" }, { name: "Break-even", values: M.weeks.map(w => w.breakEven), color: "var(--ok)", dash: true }] : [{ name: "Break-even per book", values: M.weeks.map(w => w.breakEven), color: "var(--ok)", dash: true }], { money: true, aria: "Ad spend per book against break-even" }), true),
     reportCard("stock", "Stock and reorder", M.reorderBy ? "Selling about " + Math.round(M.avg) + " books a week (last 4 full weeks), the " + M.onHand.toLocaleString("en-CA") + " books last about " + Math.round(M.weeksLeft) + " weeks. With " + C.lead_weeks + " weeks to get books from China and " + C.safety_weeks + " safety weeks, reorder by " + fmtY(M.reorderBy) + "." : "",
       '<div class="rflow">' + (M.wh ? [["Envoy (Canada)", M.wh.envoy], ["East (US)", M.wh.east]].map(([k, v]) => '<div class="rfrow"><span>' + k + '</span><span class="rfbar"><i style="width:' + Math.min(100, v / Math.max(1, M.onHand) * 100) + '%;background:var(--accent)"></i></span><b class="num">' + v.toLocaleString("en-CA") + "</b></div>").join("") +
-        '<p class="small muted" style="margin:6px 0 0">Per warehouse: books received minus sales outside the store (stock tracker) minus books shipped to that country (Shopify)' + (M.wh.unassigned ? "; " + M.wh.unassigned + " books sold without a country aren't split" : "") + ". Shopify's total on hand: " + M.onHand.toLocaleString("en-CA") + (M.committed ? " (" + M.committed + " waiting to ship)" : "") + ".</p>" : '<p class="small muted">Per-warehouse numbers show once the daily Claude task adds the stock tracker.</p>') + "</div>", !!M.wh)
+        '<p class="small muted" style="margin:6px 0 0">Per warehouse: books received minus sales outside the store (stock tracker) minus books shipped to that country (Shopify)' + (M.wh.unassigned ? "; " + M.wh.unassigned + " books sold without a country aren't split" : "") + ". Shopify's total on hand: " + M.onHand.toLocaleString("en-CA") + (M.committed ? " (" + M.committed + " waiting to ship)" : "") + ".</p>" : '<p class="small muted">Per-warehouse numbers show once the daily Claude task adds the stock tracker.</p>') + "</div>", !!M.wh),
+    clarityCard(), changeCard()
   ].join("");
-  return head + tabs + tools + '<div class="panel pad ranswer">' + answer + "</div>" + kpis + '<div class="rgrid2">' + cards + "</div>" +
+  return head + tabs + tools + '<div class="panel pad ranswer">' + answer + "</div>" + kpis + changeFilter() + '<div class="rgrid2">' + cards + "</div>" +
     '<p class="small muted" style="margin-top:12px">Full weeks only (Monday to Sunday), so a partial week never looks like a drop. Money in CAD. "Estimated" numbers use the cost settings; keep them up to date when an invoice or rate changes.</p>';
 }
 function openReportCosts() {
@@ -3479,7 +3571,7 @@ function renderTabs() {
   }).join("");
 }
 let lastFlagPref = null;
-const INNER_SCROLL = ".sprojs, .tscroll, .lwrap, .twrap, .gwrap, .board, .chatlist, .gscroll";
+const INNER_SCROLL = ".sprojs, .tscroll, .lwrap, .twrap, .gwrap, .board, .chatlist, .gscroll, .chlist";
 function render() {
   applyColors();
   renderTabs();
@@ -3677,6 +3769,11 @@ document.addEventListener("click", e => {
   if ((x = q("[data-conv]"))) { S.chatWith = x.dataset.conv; S.msgMode = "chat"; render(); return; }
   if ((x = q("[data-reptab]"))) { S.repTab = x.dataset.reptab; S.repOpen = null; render(); return; }
   if ((x = q("[data-repcm]"))) { S.repOpen = S.repOpen === x.dataset.repcm ? null : x.dataset.repcm; render(); const c = document.getElementById("rc-" + x.dataset.repcm); if (c && S.repOpen) { const ta = c.querySelector("textarea"); if (ta) ta.focus(); } return; }
+  if ((x = q(".rmark"))) { showTip(x); return; }
+  if ((x = q("[data-chgkind]"))) { const k = x.dataset.chgkind; S.chgHide = Object.assign({}, S.chgHide, { [k]: !S.chgHide[k] }); saveLocal(); render(); return; }
+  if ((x = q("[data-chgadd]"))) { openChange(null); return; }
+  if ((x = q("[data-chgedit]"))) { openChange(x.dataset.chgedit); return; }
+  if ((x = q("[data-chgdel]"))) { deleteChange(x.dataset.chgdel, x); return; }
   if ((x = q("[data-reprefresh]"))) { refreshReports(x); return; }
   if ((x = q("[data-repcosts]"))) { openReportCosts(); return; }
   if ((x = q("[data-mcomments]"))) { S.msgMode = "comments"; render(); return; }
@@ -3926,7 +4023,7 @@ fromHash(); renderTabs();
     reRender();
     if (key === "tasks") { refreshDrawer(); if (!snap.metadata.fromCache) { S.deepReady = true; openDeepLink(); } }
   }, e => { clearTimeout(slow); S.loaded.tasks = true; onErr(e); render(); });
-  sub("tasks", "tasks", true); sub("requests", "requests"); sub("milestones", "milestones"); sub("colors", "colors"); sub("ideas", "ideas"); sub("flags", "flags"); sub("people", "people"); sub("dates", "dates"); sub("meta", "meta"); sub("feedback", "feedback"); sub("reports", "reports"); sub("notifyRuns", "runs");
+  sub("tasks", "tasks", true); sub("requests", "requests"); sub("milestones", "milestones"); sub("colors", "colors"); sub("ideas", "ideas"); sub("flags", "flags"); sub("people", "people"); sub("dates", "dates"); sub("meta", "meta"); sub("feedback", "feedback"); sub("reports", "reports"); sub("changes", "changes"); sub("notifyRuns", "runs");
   db.collection("comments").orderBy("at", "desc").limit(600).onSnapshot(snap => {
     const next = {}; snap.docs.forEach(d => { next[d.id] = Object.assign({ id: d.id }, d.data()); }); S.comments = next; reRender();
     refreshDrawer();

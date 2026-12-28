@@ -1,5 +1,5 @@
 /* The daily Reporting job, with a fake Shopify and Supabase (no real network): node tests/reports-sync.test.mjs */
-import { runSync, normalizeShopify } from "../netlify/lib/reports-sync.mjs";
+import { runSync, normalizeShopify, normalizeClarity, clarityDay, FIRST_CHANGE } from "../netlify/lib/reports-sync.mjs";
 import dailyJob from "../netlify/functions/reports-sync.mjs";
 import refresh from "../netlify/functions/reports-refresh.mjs";
 
@@ -30,21 +30,29 @@ const TOKEN = "shpat_fresh_token_123", SECRET = "shpss_client_secret_456", ID = 
 const SB = { SUPABASE_URL: "https://x.supabase.co", SUPABASE_SERVICE_ROLE_KEY: "service-role-key" };
 const APP = { SHOPIFY_CLIENT_ID: ID, SHOPIFY_CLIENT_SECRET: SECRET, SHOPIFY_STORE_DOMAIN: "twws.myshopify.com" };
 const ALL_SCOPES = "read_reports,read_products,read_inventory";
-const NOW = new Date("2026-12-18T10:00:00Z");
+const NOW = new Date("2026-12-18T10:00:00Z"), CLARITY = "clarity-token-abc-999";
 const everyCall = [];
 function net(opts = {}) {
-  const calls = [], db = { data: opts.prev ? JSON.parse(JSON.stringify(opts.prev)) : null };
+  const calls = [], db = { data: opts.prev ? JSON.parse(JSON.stringify(opts.prev)) : null }, docs = JSON.parse(JSON.stringify(opts.docs || {}));
   const f = async (url, init = {}) => {
     url = String(url); calls.push({ url, init }); everyCall.push(url);
     const res = (body, status = 200) => ({ ok: status < 300, status, json: async () => { if (typeof body === "string") throw new SyntaxError("not JSON"); return body; }, text: async () => JSON.stringify(body) });
     if (url.includes("/auth/v1/user")) return opts.user ? res({ email: opts.user }) : res({}, 401);
+    /* the other records (reports/clarity, changes, meta/changes) */
+    const other = url.includes("/rest/v1/docs?") ? url.match(/col=eq\.([^&]+)&id=eq\.([^&]+)/).slice(1).join("/") : url.endsWith("/rest/v1/docs") ? (b => b.col + "/" + b.id)(JSON.parse(init.body)) : null;
+    if (other && other !== "reports/twws") {
+      if (init.method !== "POST") return res(docs[other] ? [{ data: JSON.parse(JSON.stringify(docs[other])) }] : []);
+      if (opts.failSave && opts.failSave(other)) return res({ message: "no" }, 500);
+      docs[other] = JSON.parse(init.body).data; return res(null, 201);
+    }
+    if (url.startsWith("https://www.clarity.ms/")) { const a = [].concat(opts.clarity || [])[calls.filter(c => c.url === url).length - 1]; if (!a) throw new Error("unexpected Clarity call"); if (a.down) throw new TypeError("fetch failed " + CLARITY); return res(a.body, a.status); }
     if (url.includes("/rest/v1/docs?")) return res(db.data ? [{ data: JSON.parse(JSON.stringify(db.data)) }] : []);
     if (url.endsWith("/rest/v1/docs")) { db.saved = JSON.parse(init.body); db.data = db.saved.data; db.headers = init.headers; return res(null, 201); }
     if (url.endsWith("/admin/oauth/access_token")) { if (opts.down) throw new TypeError("fetch failed"); return opts.token ? res(...opts.token) : res({ access_token: TOKEN, scope: ALL_SCOPES, expires_in: 86399 }); }
     if (url.includes("/admin/api/")) { if (opts.during) opts.during(db); return opts.gql ? res(...opts.gql) : res({ data: SHOP }); }
     throw new Error("unexpected request: " + url);
   };
-  return { f, calls, db, shop: () => calls.filter(c => c.url.includes("myshopify.com")) };
+  return { f, calls, db, docs, land: () => calls.filter(c => c.url.includes("clarity.ms")), shop: () => calls.filter(c => c.url.includes("myshopify.com")) };
 }
 const run = async (opts, env) => { const x = net(opts); x.r = await runSync(Object.assign({}, SB, env), { fetch: x.f, now: NOW }); x.d = x.db.saved && x.db.saved.data; x.st = x.d && x.d.status.shopify; return x; };
 const clean = (x, ...more) => { const t = JSON.stringify([x.db.saved, x.r, ...more]); return ![TOKEN, SECRET, ID, SB.SUPABASE_SERVICE_ROLE_KEY].some(k => t.includes(k)); };
@@ -131,6 +139,68 @@ ok(x.status === 403 && !x.shop().length && !x.db.saved, "Refresh is refused for 
 x = await asNetlify({ prev: PREV }, press);
 ok(x.status === 403 && !x.db.saved, "and without a valid session");
 ok(everyCall.length > 50 && everyCall.every(u => /^https:\/\/(twws\.myshopify\.com|x\.supabase\.co)\//.test(u)), "in all these runs, no request to Meta or Google (" + everyCall.length + " requests, all Shopify or Supabase)");
+
+/* 4. Clarity: the daily job only */
+const ANSWER = [
+  { metricName: "Traffic", information: [{ totalSessionCount: "120", totalBotSessionCount: "14", distinctUserCount: "101", pagesPerSessionPercentage: 1.256, secretText: "Bearer " + CLARITY }] },
+  { metricName: "ScrollDepth", information: [{ averageScrollDepth: 47.31 }] }, { metricName: "EngagementTime", information: [{ totalTime: "95", activeTime: "41" }] },
+  { metricName: "DeadClickCount", information: [{ sessionsCount: "120", sessionsWithMetricPercentage: 5, subTotal: "9" }] }, { metricName: "RageClickCount", information: [{ subTotal: "0" }] },
+  { metricName: "QuickbackClick", information: [{ subTotal: "3" }] }, { metricName: "PopularPages", information: [{ url: "https://book.eecoh.ca", visitsCount: "7" }] }];
+const DAY17 = { sessions: 120, users: 101, pagesPerSession: 1.26, scrollDepth: 47.31, engagementSeconds: 41, deadClicks: 9, rageClicks: 0, quickBacks: 3 };
+const land = async (opts, env = { CLARITY_API_TOKEN: CLARITY }) => { const x = net(opts); x.r = await runSync({ ...SB, ...APP, ...env }, { fetch: x.f, now: opts.now || NOW, clarity: true, wait: async () => {} }); x.c = x.docs["reports/clarity"]; return x; };
+const OLD = { days: { "2026-12-15": { sessions: 5 }, "2026-12-16": { sessions: 6 } }, status: { state: "ok", at: "x" }, keepMe: 1 };
+x = await land({ clarity: { body: ANSWER } });
+const call = x.land()[0], cu = new URL(call.url);
+ok(x.land().length === 1 && call.init.method === "GET" && cu.origin + cu.pathname === "https://www.clarity.ms/export-data/api/v1/project-live-insights" && cu.search === "?numOfDays=1", "Clarity: one GET to project-live-insights with numOfDays=1 and nothing else");
+ok(call.init.headers.authorization === "Bearer " + CLARITY && !call.url.includes(CLARITY) && !call.init.body, "with the token only in the Authorization header");
+ok(JSON.stringify(x.c.days) === JSON.stringify({ "2026-12-17": DAY17 }) && x.c.status.state === "ok" && x.c.status.at === NOW.toISOString(), "the day is saved with its eight numbers, under yesterday (the 24 hours it covers)");
+ok(x.r.ok && x.r.status.clarity.state === "ok" && x.db.data.sold.ca === 994 && !x.db.data.days, "in its own record, with Shopify saved as usual");
+ok(!JSON.stringify([x.docs, x.db.saved, x.r]).includes(CLARITY) && x.c.raw["2026-12-17"].traffic.totalBotSessionCount === 14 && !/secretText|book\.eecoh/.test(JSON.stringify(x.c)), "the token isn't saved; the kept original has numbers only");
+ok(clarityDay(new Date("2026-07-02T10:00:00Z")) === "2026-07-01" && clarityDay(new Date("2027-01-01T10:00:00Z")) === "2026-12-31", "the right day in summer time and at new year");
+x = await land({ clarity: { body: ANSWER }, docs: { "reports/clarity": OLD } });
+ok(x.c.days["2026-12-15"].sessions === 5 && x.c.days["2026-12-16"].sessions === 6 && x.c.days["2026-12-17"].sessions === 120 && x.c.keepMe === 1, "merged: earlier days and other fields stay");
+const calls1 = x.docs; x = await land({ docs: calls1 });
+ok(!x.land().length && Object.keys(x.c.days).length === 3 && x.r.status.clarity.state === "ok", "run again the same day: no Clarity call");
+for (const [name, answers, re, n] of [
+  ["limit used up", [{ status: 429, body: {} }], /daily limit is used up \(429\)/, 1], ["key refused", [{ status: 401, body: { m: CLARITY } }], /refused the key \(401\)/, 1],
+  ["bad request", [{ status: 400, body: { m: "x " + CLARITY } }], /error 400: .*\[hidden\]/, 1], ["server errors", [{ status: 500, body: {} }, { status: 503, body: {} }], /error 503/, 2],
+  ["no connection", [{ down: 1 }, { down: 1 }], /Couldn't reach Clarity: fetch failed \[hidden\]/, 2], ["a web page", [{ body: "<html>" }], /format we don't know/, 1], ["no traffic in it", [{ body: [] }], /no session count/, 1]]) {
+  x = await land({ clarity: answers, docs: { "reports/clarity": OLD } });
+  ok(!x.r.ok && x.c.status.state === "error" && re.test(x.c.status.note) && JSON.stringify(x.c.days) === JSON.stringify(OLD.days) && x.land().length === n && x.db.data.sold.ca === 994 && !JSON.stringify([x.docs, x.r]).includes(CLARITY), "Clarity fails (" + name + "): old days stay, note says why, " + n + " call" + (n > 1 ? "s at most" : "") + ", Shopify still saved");
+}
+x = await land({ clarity: [{ status: 502, body: {} }, { body: ANSWER }] });
+ok(x.land().length === 2 && x.c.days["2026-12-17"].sessions === 120, "a passing error: the second try saves the day");
+let miss = 1; x = await land({ clarity: { body: ANSWER }, failSave: k => k === "reports/clarity" && miss-- > 0 });
+ok(x.land().length === 1 && x.c.days["2026-12-17"].sessions === 120, "a failed save is tried again without another Clarity call");
+x = await land({ clarity: { body: ANSWER }, token: [{ error: "invalid_client" }, 401] });
+ok(x.c.days["2026-12-17"].sessions === 120 && x.st !== "ok" && !x.r.ok, "Clarity is saved also when Shopify fails");
+x = await land({ docs: { "reports/clarity": OLD } }, {});
+ok(!x.land().length && x.c.status.note === "Waiting for key: CLARITY_API_TOKEN" && Object.keys(x.c.days).length === 2 && x.r.ok, "no token: waiting, no call, days stay");
+ok(normalizeClarity([{ metricName: "Traffic", information: [{ totalSessionCount: "3" }] }]).day.deadClicks === null, "a number Clarity doesn't send is empty, not 0");
+process.env.CLARITY_API_TOKEN = CLARITY; logs.length = 0;
+x = await asNetlify({ prev: PREV, clarity: { body: ANSWER } }, dailyJob);
+ok(x.status === 200 && x.land().length === 1 && logs.length === 1 && !logs.join().includes(CLARITY), "the daily job calls Clarity once and doesn't log the token");
+x = await asNetlify({ prev: PREV, user: "florencia@eecoh.ca" }, press);
+ok(x.status === 200 && !x.land().length && !x.docs["reports/clarity"], "Refresh now never calls Clarity");
+delete process.env.CLARITY_API_TOKEN;
+
+/* 5. Change log entries the job adds */
+const SEED = "changes/first-landing-v1-67", entries = x => Object.keys(x.docs).filter(k => k.startsWith("changes/")), prices = x => entries(x).filter(k => k.includes("price-"));
+x = await run({}, {});
+ok(entries(x).join() === SEED && Object.keys(FIRST_CHANGE).every(k => x.docs[SEED][k] === FIRST_CHANGE[k]) && x.docs[SEED].date === "2026-12-17" && x.docs[SEED].at, "the first change is added, also without Shopify");
+const edited = { ...x.docs, [SEED]: { ...x.docs[SEED], title: "Renamed" } }; x = await run({ docs: edited }, {});
+ok(x.docs[SEED].title === "Renamed" && entries(x).length === 1, "once: an edited one isn't overwritten");
+const { [SEED]: _, ...deleted } = edited; x = await run({ docs: deleted }, {});
+ok(!entries(x).length, "and a deleted one doesn't come back");
+const at = (price, more) => run({ prev: { ...PREV, shopify: { onHand: 7, price }, status: { shopify: { state: "ok", at: "2026-12-17T10:00:00Z" } } }, ...more }, APP);
+x = await at(33.99); ok(!prices(x).length, "same price: no change added");
+x = await run({ prev: PREV }, APP); ok(!prices(x).length, "no earlier price to compare with: none either");
+x = await at(39.99); let pc = x.docs[prices(x)[0]];
+ok(prices(x).length === 1 && pc.kind === "price" && pc.title === "Price $39.99 → $33.99" && pc.by === "daily job" && pc.date === "2026-12-18" && x.d.shopify.price === 33.99, "a new price adds one price change, by daily job: " + pc.title);
+const x2 = await run({ prev: x.d, docs: x.docs }, APP); ok(prices(x2).length === 1, "the next run adds nothing");
+x = await at(39.99, { token: [{ error: "invalid_client" }, 401] }); ok(!prices(x).length && x.d.shopify.price === 39.99, "Shopify failed: no change, last price stays");
+x = await at(39.99, { gql: [{ data: { ...SHOP, inv: { nodes: [] } } }] }); ok(!prices(x).length && x.d.shopify.price === 39.99, "no price in the answer: not a change, last price stays");
+x = await at(39.99, { failSave: k => k.startsWith("changes/price") }); ok(x.d.sold.ca === 994 && x.d.shopify.price === 39.99 && /Change log not updated/.test(x.st.changes), "if the change can't be saved, the sales are, and it's tried again next run");
 
 console.log(fails ? fails + " failed" : "all passed");
 process.exit(fails ? 1 : 0);

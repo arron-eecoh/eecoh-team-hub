@@ -3,11 +3,14 @@
    This job owns only: weeks, sold, shopify, status.shopify, updatedAt, by, source. Everything else in the record (ads,
    sheet, status.meta, status.sheet, book, bookRates, claudeSync ...) is written by the daily Claude task and is kept as is.
    If Shopify can't be read, its last numbers stay and status.shopify.note says why.
+   Two more records: reports/clarity (landing page numbers, one entry a day, daily job only) and the collection "changes"
+   (Change log: this job adds the first entry once, and one when the book price changes).
 
    Keys (Netlify environment variables, never in the repo):
      SHOPIFY_CLIENT_ID, SHOPIFY_CLIENT_SECRET, SHOPIFY_STORE_DOMAIN   app "EECOH Hub reporting". Every run asks for a fresh
                                                                       token (it lasts about 24 h); never save or log it.
      SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY                          to save the record
+     CLARITY_API_TOKEN                                                Clarity's Data Export API; never save or log it
    Optional: SHOPIFY_ADMIN_TOKEN (used only when the client id and secret aren't both set), SHOPIFY_API_VERSION, BOOK_SKU */
 import { createSign } from "node:crypto";
 
@@ -84,6 +87,88 @@ async function fetchShopify(env, f, secrets) {
   return normalizeShopify(j.data);
 }
 
+/* ---------- Clarity (landing page) ----------
+   Clarity only hands out the last 1 to 3 days, so each day has to be saved the day after or it's gone. About 10 calls a day
+   are allowed: one per run, a second only if the first never got a proper answer, none if the day is already saved. */
+export const CLARITY_URL = "https://www.clarity.ms/export-data/api/v1/project-live-insights?numOfDays=1";
+const CLARITY_TRIES = 2, CLARITY_TIMEOUT = 10000;
+export const torontoDay = d => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+/* the answer covers the last 24 hours. At 5:00 am Toronto that is yesterday, so it's saved under the day its middle falls on. */
+export const clarityDay = now => torontoDay(new Date(now.getTime() - 12 * 3600e3));
+/* the answer is [{ metricName, information: [{ ... }] }]. A number Clarity doesn't send is null, never 0.
+   raw keeps the same metrics as Clarity sent them (numbers only): a day can't be asked for again if a name here turns out wrong. */
+export function normalizeClarity(list) {
+  if (!Array.isArray(list)) throw new Error("Clarity said: an answer in a format we don't know");
+  const key = t => String(t || "").toLowerCase().replace(/[^a-z]/g, "").replace(/count$/, "").replace(/s$/, ""), by = {};
+  list.forEach(m => { const row = m && Array.isArray(m.information) && m.information[0]; if (row && typeof row === "object") by[key(m.metricName)] = row; });
+  const get = (metric, ...names) => {
+    const row = by[metric] || {};
+    for (const n of names) { const k = Object.keys(row).find(x => x.toLowerCase() === n.toLowerCase()), v = k == null || row[k] == null || row[k] === "" ? NaN : Number(row[k]); if (Number.isFinite(v)) return round(v); }
+    return null;
+  };
+  const day = {
+    sessions: get("traffic", "totalSessionCount"),
+    users: get("traffic", "distinctUserCount", "distantUserCount" /* Clarity's own spelling in some answers */),
+    pagesPerSession: get("traffic", "pagesPerSessionPercentage", "pagesPerSession"),
+    scrollDepth: get("scrolldepth", "averageScrollDepth"),
+    engagementSeconds: get("engagementtime", "activeTime"),
+    deadClicks: get("deadclick", "subTotal"), rageClicks: get("rageclick", "subTotal"), quickBacks: get("quickbackclick", "subTotal")
+  };
+  if (day.sessions == null) throw new Error("Clarity's answer has no session count");
+  const raw = {};
+  ["traffic", "scrolldepth", "engagementtime", "deadclick", "rageclick", "quickbackclick"].forEach(m => {
+    const nums = Object.entries(by[m] || {}).filter(([, v]) => v != null && v !== "" && typeof v !== "boolean" && Number.isFinite(Number(v))).map(([k, v]) => [k, Number(v)]);
+    if (nums.length) raw[m] = Object.fromEntries(nums);
+  });
+  return { day, raw };
+}
+async function fetchClarity(env, f, wait) {
+  let last;
+  for (let i = 0; i < CLARITY_TRIES; i++) {
+    if (i) await wait(1500);
+    let r; try { r = await f(CLARITY_URL, { method: "GET", headers: { authorization: "Bearer " + env.CLARITY_API_TOKEN, accept: "application/json" }, signal: AbortSignal.timeout(CLARITY_TIMEOUT) }); }
+    catch (e) { last = new Error("Couldn't reach Clarity: " + ((e && e.message) || e)); continue; }
+    if (r.ok) return normalizeClarity(await r.json().catch(() => null));
+    const said = String(await r.text().catch(() => "")).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+    last = new Error(r.status === 401 || r.status === 403 ? "Clarity refused the key (" + r.status + "). Make a new one in Clarity and update CLARITY_API_TOKEN." : r.status === 429 ? "Clarity's daily limit is used up (429)" : "Clarity said: error " + r.status + (said ? ": " + said : ""));
+    if (r.status < 500) break; /* asking again won't help */
+  }
+  throw last;
+}
+/* → status. Never throws, so it can't stop the Shopify step (nor the other way round). */
+async function clarityStep(env, f, { now, clean, wait }) {
+  const at = now.toISOString(), day = clarityDay(now);
+  let status, got = null;
+  try {
+    const prev = (await sbGet(env, f, "reports", "clarity")) || {};
+    if (!env.CLARITY_API_TOKEN) status = { state: "waiting", at, note: "Waiting for key: CLARITY_API_TOKEN" };
+    else if (prev.days && prev.days[day]) return prev.status || { state: "ok", at };
+    else try { got = await fetchClarity(env, f, wait); status = { state: "ok", at, note: "Saved " + day }; }
+    catch (e) { status = { state: "error", at, note: clean((e && e.message) || e) }; }
+    const save = async () => {
+      const cur = (await sbGet(env, f, "reports", "clarity")) || {};
+      await sbSave(env, f, Object.assign({}, cur, { days: Object.assign({}, cur.days, got ? { [day]: got.day } : {}), raw: Object.assign({}, cur.raw, got ? { [day]: got.raw } : {}), status }), "reports", "clarity");
+    };
+    try { await save(); } catch (e) { await wait(1500); await save(); } /* the day can't be asked for again tomorrow */
+    return status;
+  } catch (e) { return { state: "error", at, note: clean("Not saved. " + ((e && e.message) || e)) }; }
+}
+
+/* ---------- Change log (collection "changes") ---------- */
+export const FIRST_CHANGE = { date: "2026-12-17", kind: "landing", title: "Landing v1_67", note: "New first screen: $33.99 price, Winter Sale 15% off, coloring pages and free shipping 3+ pills" };
+/* once, ever: meta/changes remembers it, so deleting the entry in the Hub doesn't bring it back */
+async function seedChanges(env, f, at) {
+  const m = await sbGet(env, f, "meta", "changes"); if (m && m.seeded) return;
+  if (!(await sbGet(env, f, "changes", "first-landing-v1-67"))) await sbSave(env, f, Object.assign({}, FIRST_CHANGE, { by: "daily job", at }), "changes", "first-landing-v1-67");
+  await sbSave(env, f, Object.assign({}, m, { seeded: at }), "meta", "changes");
+}
+const usd = n => "$" + n.toFixed(2);
+async function priceChange(env, f, was, is, prevAt, now) {
+  const date = torontoDay(now);
+  await sbSave(env, f, { date, kind: "price", title: "Price " + usd(was) + " → " + usd(is), note: "Found by the Shopify check" + (prevAt ? "; it changed after the check on " + torontoDay(new Date(prevAt)) : "") + ".", by: "daily job", at: now.toISOString() },
+    "changes", "price-" + date + "-" + Math.round(was * 100) + "-" + Math.round(is * 100));
+}
+
 /* ---------- Google sign-in: not used by Reporting, only by notify-run.mjs ---------- */
 const b64url = s => Buffer.from(s).toString("base64").replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
 /* subject: the mailbox to act as (domain-wide delegation) */
@@ -98,30 +183,50 @@ export async function googleToken(sa, f, { scope = "https://www.googleapis.com/a
 }
 
 /* ---------- Supabase ---------- */
-async function sbGet(env, f) {
-  const r = await f(env.SUPABASE_URL + "/rest/v1/docs?col=eq.reports&id=eq.twws&select=data", { headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, authorization: "Bearer " + env.SUPABASE_SERVICE_ROLE_KEY } });
+async function sbGet(env, f, col = "reports", id = "twws") {
+  const r = await f(env.SUPABASE_URL + "/rest/v1/docs?col=eq." + col + "&id=eq." + id + "&select=data", { headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, authorization: "Bearer " + env.SUPABASE_SERVICE_ROLE_KEY } });
   if (!r.ok) throw new Error("Supabase read " + r.status);
   const rows = await r.json(); return rows[0] ? rows[0].data : null;
 }
-async function sbSave(env, f, data) {
-  const r = await f(env.SUPABASE_URL + "/rest/v1/docs", { method: "POST", headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, authorization: "Bearer " + env.SUPABASE_SERVICE_ROLE_KEY, "content-type": "application/json", prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ col: "reports", id: "twws", data }) });
+async function sbSave(env, f, data, col = "reports", id = "twws") {
+  const r = await f(env.SUPABASE_URL + "/rest/v1/docs", { method: "POST", headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, authorization: "Bearer " + env.SUPABASE_SERVICE_ROLE_KEY, "content-type": "application/json", prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ col, id, data }) });
   if (!r.ok) throw new Error("Supabase save " + r.status + ": " + (await r.text()).slice(0, 300));
 }
 
 /* ---------- one run ---------- */
 const has = (env, ...k) => k.every(x => env[x]);
 const useGrant = env => has(env, "SHOPIFY_CLIENT_ID", "SHOPIFY_CLIENT_SECRET");
-export async function runSync(env, { fetch: f = fetch, by = "daily job", now = new Date() } = {}) {
+/* clarity: true only from the daily job; "Refresh now" leaves it out to save Clarity's daily limit */
+export async function runSync(env, { fetch: f = fetch, by = "daily job", now = new Date(), clarity = false, wait = ms => new Promise(r => setTimeout(r, ms)) } = {}) {
   if (!has(env, "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY")) return { ok: false, error: "Supabase key missing (SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)" };
-  const at = now.toISOString(), secrets = [env.SHOPIFY_CLIENT_SECRET, env.SHOPIFY_CLIENT_ID, env.SHOPIFY_ADMIN_TOKEN, env.SUPABASE_SERVICE_ROLE_KEY];
+  const secrets = [env.SHOPIFY_CLIENT_SECRET, env.SHOPIFY_CLIENT_ID, env.SHOPIFY_ADMIN_TOKEN, env.SUPABASE_SERVICE_ROLE_KEY, env.CLARITY_API_TOKEN];
   const clean = t => secrets.filter(x => x && x.length >= 6).reduce((s, x) => s.split(x).join("[hidden]"), String(t)).slice(0, 200);
+  /* side by side: a slow Shopify doesn't use up Clarity's time, and each one saves its own record */
+  const land = clarity ? clarityStep(env, f, { now, clean, wait }) : null;
+  let shopify, failed = null;
+  try { shopify = await shopifyStep(env, f, { now, by, clean, secrets }); } catch (e) { failed = e; }
+  const status = Object.assign({}, shopify ? { shopify } : {}, land ? { clarity: await land } : {});
+  if (failed) { if (!land) throw failed; return { ok: false, error: clean((failed && failed.message) || failed), status }; }
+  return { ok: Object.values(status).every(s => s.state !== "error"), status };
+}
+async function shopifyStep(env, f, { now, by, clean, secrets }) {
+  const at = now.toISOString();
   const missing = (!useGrant(env) && env.SHOPIFY_ADMIN_TOKEN ? ["SHOPIFY_STORE_DOMAIN"] : ["SHOPIFY_CLIENT_ID", "SHOPIFY_CLIENT_SECRET", "SHOPIFY_STORE_DOMAIN"]).filter(k => !env[k]);
   let fresh = {}, shopify;
   if (missing.length) shopify = { state: "waiting", at, note: "Waiting for key: " + missing.join(", ") };
   else try { fresh = await fetchShopify(env, f, secrets); shopify = { state: "ok", at }; }
   catch (e) { shopify = { state: "error", at, note: clean((e && e.message) || e) }; }
+  /* the Change log is extra: if it can't be saved, the numbers still are, and it's tried again on the next run */
+  const logNote = e => { shopify.changes = clean("Change log not updated: " + ((e && e.message) || e)); };
+  try { await seedChanges(env, f, at); } catch (e) { logNote(e); }
+  const before = fresh.shopify ? await sbGet(env, f) : null, was = before && before.shopify && before.shopify.price;
+  if (fresh.shopify && was) {
+    if (!fresh.shopify.price) fresh.shopify.price = was; /* no price in this answer: keep the last one to compare with */
+    else if (fresh.shopify.price !== was) try { await priceChange(env, f, was, fresh.shopify.price, before.status && before.status.shopify && before.status.shopify.state === "ok" ? before.status.shopify.at : "", now); }
+    catch (e) { fresh.shopify.price = was; logNote(e); }
+  }
   /* read the record only now, right before saving, so something the Claude task saved while Shopify was answering isn't lost */
   const prev = (await sbGet(env, f)) || {};
   await sbSave(env, f, Object.assign({}, prev, fresh, { status: Object.assign({}, prev.status, { shopify }), updatedAt: at, by, source: "sync" }));
-  return { ok: shopify.state !== "error", status: { shopify } };
+  return shopify;
 }
