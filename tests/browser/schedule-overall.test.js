@@ -13,6 +13,7 @@ const tk = (id, item, owner, start, end, hrs, o) => ({ col: "tasks", id, data: O
 const person = (id, c) => ({ col: "people", id, data: { cap: c } });
 const kd = (id, title, cat, start, o) => ({ col: "dates", id, data: Object.assign({ title, short: title.slice(0, 10), cat, start, end: "", status: "ok", note: "" }, o) });
 const ROWS = [
+  kd("d00", "Before the range", "launch", "2027-01-12"), kd("d0", "Winter promo", "launch", "2027-02-01"),
   kd("d1", "Course launch", "launch", "2027-03-10"), kd("d2", "Spring sale", "phase", "2027-05-03", { end: "2027-05-07", status: "tbc" }), kd("d3", "Mother's Day", "holiday", "2027-05-09"),
   kd("d4", "Freight cut-off", "ship", "2027-05-03", { status: "tbc" }), kd("d5", "Black Friday", "holiday", "2027-11-26"),
   { col: "meta", id: "clients", data: { list: [{ id: "IGP", name: "Indie Grow", prio: "Low", phases: INDIE }, { id: "BOOK2", name: "Book 2", prio: "Medium", phases: BOOK2 }, { id: "SWEAT", name: "Sweat Equity", prio: "High" }, { id: "IDLE", name: "Nothing open", prio: "High" }, { id: "OLD", name: "Archived", archived: true }] } },
@@ -56,27 +57,32 @@ const srv = http.createServer((req, res) => {
   let pg = await open("lucia");
   const rows = await attrs(pg, ".ovrow[data-oproj]", "oproj"), btns = await attrs(pg, "[data-sproj]", "sproj");
   ok(rows.join() === "SWEAT,BOOK2,IGP" && btns.join() === "," + rows.join(), "one row per active project, same list and order as the buttons (" + rows.join() + ")");
-  ok(await pressed(pg) === "This quarter and next" && await range(pg) === "Jan 1, 2027 to Jun 30, 2027", "opens on the current quarter and the next");
+  ok(await pressed(pg) === "Now" && await range(pg) === "Jan 25, 2027 to May 10, 2027", "opens on Now: the Monday two weeks back to three months ahead");
   ok((await attrs(pg, '[data-oproj="BOOK2"] [data-ophase]', "ophase")).join() === "b1,b2" && (await attrs(pg, '[data-oproj="IGP"] [data-ophase]', "ophase")).join() === "i1,i2", "each bar is split into its phases");
   const pos = await pg.evaluate(() => {
-    const r = s => document.querySelector(s).getBoundingClientRect(), T = r('.ovrow[data-oproj="BOOK2"] .ovtrack'), at = s => { const x = r(s); return [(x.left - T.left) / T.width * 181, (x.right - T.left) / T.width * 181]; };
+    const r = s => document.querySelector(s).getBoundingClientRect(), T = r('.ovrow[data-oproj="BOOK2"] .ovtrack'), at = s => { const x = r(s); return [(x.left - T.left) / T.width * 106, (x.right - T.left) / T.width * 106]; };
     const L = r(".ovp .gline"), g = r('[data-ogate="g1"]'), bg = s => getComputedStyle(document.querySelector(s)).backgroundColor;
-    return { q1: at('[data-ophase="b1"]'), q2: at('[data-ophase="b2"]'), gate: ((g.left + g.width / 2) - T.left) / T.width * 181, line: (L.left - T.left) / T.width * 181, c1: bg('[data-ophase="b1"]'), c2: bg('[data-ophase="b2"]'), v1: getComputedStyle(document.documentElement).getPropertyValue("--pal-purple"), sweat: bg('[data-oproj="SWEAT"] .ovbar'), dot: (() => { const i = document.createElement("i"); i.className = "bcl " + ckey("SWEAT"); document.body.append(i); const c = getComputedStyle(i).backgroundColor; i.remove(); return c; })() };
+    return { q1: at('[data-ophase="b1"]'), q2: at('[data-ophase="b2"]'), gate: ((g.left + g.width / 2) - T.left) / T.width * 106, line: (L.left + L.width / 2 - T.left) / T.width * 106, c1: bg('[data-ophase="b1"]'), c2: bg('[data-ophase="b2"]'), v1: getComputedStyle(document.documentElement).getPropertyValue("--pal-purple"), sweat: bg('[data-oproj="SWEAT"] .ovbar'), dot: (() => { const i = document.createElement("i"); i.className = "bcl " + ckey("SWEAT"); document.body.append(i); const c = getComputedStyle(i).backgroundColor; i.remove(); return c; })() };
   });
   const near = (a, b2) => Math.abs(a - b2) < .8;
-  ok(near(pos.q1[0], 3) && near(pos.q1[1], 90) && near(pos.q2[0], 90) && near(pos.q2[1], 181), "phase bars start and end on their dates " + JSON.stringify([pos.q1, pos.q2]));
+  ok(near(pos.q1[0], 0) && near(pos.q1[1], 66) && near(pos.q2[0], 66) && near(pos.q2[1], 106), "phase bars start and end on their dates, cut at the edges " + JSON.stringify([pos.q1, pos.q2]));
   ok(pos.c1 !== pos.c2 && pos.v1, "phases have their own colours (" + pos.c1 + ", " + pos.c2 + ")");
-  ok(near(pos.line, 40.5) && near(pos.gate, 89.5), "the today line and the gate diamonds sit on their dates");
-  ok((await attrs(pg, "[data-ogate]", "ogate")).join() === "g1,g2,h1", "only gates are diamonds, not other milestones");
+  ok(near(pos.line, 16.5) && near(pos.gate, 65.5), "the today line and the gate diamonds sit on their dates");
+  ok((await attrs(pg, "[data-ogate]", "ogate")).join() === "g1,h1", "only gates are diamonds, not other milestones");
   ok(await n(pg, '[data-oproj="SWEAT"] .ovbar') === 1 && /Jan 11 to Mar 19/.test(await pg.locator('[data-oproj="SWEAT"] .ovbar').innerText()) && pos.sweat === pos.dot, "a project with no phases gets one bar in its colour, from its first to its last task or milestone date");
   ok(await n(pg, ".ovrow.held") === 1 && /On hold/.test(await pg.locator('.ovrow.held[data-oproj="IGP"] .ovname').innerText()) && await pg.evaluate(() => getComputedStyle(document.querySelector(".held .ovbar")).filter.includes("grayscale")), "the on-hold project is greyed, with an On hold tag");
   ok(/On hold/.test(await pg.locator('[data-sproj="IGP"]').innerText()) && !/On hold/.test(await pg.locator('[data-sproj="BOOK2"]').innerText()), "its button has the tag too");
   await shot(pg, "overall-desktop", true);
 
   /* key dates */
-  ok((await attrs(pg, ".ovdate", "kdate")).join() === "d1,d4 d2,d3", "one line per key date in range, of any type; two on the same day share it");
-  const kl = await pg.evaluate(() => { const r = s => document.querySelector(s).getBoundingClientRect(), T = r(".ovhead .ovtrack"), P = r(".ovp"), d = r('[data-kdate="d1"]'), rows = [...document.querySelectorAll(".ovrow")].pop().getBoundingClientRect(); return { at: (d.left + d.width / 2 - T.left) / T.width * 181, full: d.top <= P.top + 1 && d.bottom >= rows.bottom - 2 }; });
-  ok(near(kl.at, 68.5) && kl.full, "the line sits on its date and crosses every project row " + JSON.stringify(kl));
+  ok((await attrs(pg, ".ovdate", "kdate")).join() === "d0,d1,d4 d2,d3", "one line per key date from the range's start on, of any type; two on the same day share it");
+  const op = await pg.evaluate(() => [...document.querySelectorAll(".ovdate")].map(e => +getComputedStyle(e).opacity));
+  ok(op[0] < .5 && op.slice(1).every(x => x === 1), "a date before today is faded, the coming ones are not (" + op.join() + ")");
+  const today = () => pg.evaluate(() => { const l = document.querySelector(".gline"), t = document.querySelector(".todaylb"), c = getComputedStyle(l), i = document.createElement("i"); i.style.color = "var(--bad)"; document.body.append(i); const red = getComputedStyle(i).color; i.remove(); const a = l.getBoundingClientRect(), b2 = t.getBoundingClientRect(), box = l.closest(".panel").getBoundingClientRect(); return { red: c.backgroundColor === red, w: a.width, text: t.textContent, over: Math.abs(a.left + a.width / 2 - b2.left - b2.width / 2) < 1.5, top: b2.top - box.top < 90 && b2.top > box.top, seen: document.elementsFromPoint(b2.left + b2.width / 2, b2.top + 3).length > 0, n: document.querySelectorAll(".todaylb").length }; });
+  const tl = await today(); ok(tl.red && tl.w === 3 && tl.text === "Today" && tl.over && tl.top && tl.n === 1, "the today line is red, thicker, with a Today label at the top " + JSON.stringify(tl));
+  ok(await pg.evaluate(() => { const was = REAL_TODAY; REAL_TODAY = "2027-11-30"; const r = ovRange(); REAL_TODAY = was; return r.from === "2027-11-15" && r.to === "2028-02-29"; }), "three months from Nov 30 ends on the last day of February");
+  const kl = await pg.evaluate(() => { const r = s => document.querySelector(s).getBoundingClientRect(), T = r(".ovhead .ovtrack"), P = r(".ovp"), d = r('[data-kdate="d1"]'), rows = [...document.querySelectorAll(".ovrow")].pop().getBoundingClientRect(); return { at: (d.left + d.width / 2 - T.left) / T.width * 106, full: d.top <= P.top + 1 && d.bottom >= rows.bottom - 2 }; });
+  ok(near(kl.at, 44.5) && kl.full, "the line sits on its date and crosses every project row " + JSON.stringify(kl));
   const lineAt = async id => { const r = await pg.locator('[data-kdate="' + id + '"]').boundingBox(); return [r.x + r.width / 2, r.y + r.height - 6]; };
   await pg.mouse.move(...await lineAt("d1")); await pg.waitForTimeout(100);
   ok(/Course launch\s+Mar 10 · Launch and offers/.test(await pg.locator("#gtip").innerText()), "hovering it shows the name"); await shot(pg, "overall-desktop-keydate");
@@ -88,12 +94,12 @@ const srv = http.createServer((req, res) => {
   /* 2. zoom */
   await click(pg, '[data-ozoom="0"]');
   ok(await range(pg) === "Jan 1, 2027 to Dec 31, 2027" && (await attrs(pg, '.ovrow[data-oproj="BOOK2"] [data-ophase]', "ophase")).length === 4 && (await attrs(pg, "[data-ogate]", "ogate")).join() === "g1,g2,g3,h1,h3", "Whole year shows every phase, and the gates of that year");
-  ok(await n(pg, '[data-kdate="d5"]') === 1, "and the key dates of that year");
+  ok(await n(pg, '[data-kdate="d5"]') === 1, "and the key dates of that year"); ok(await n(pg, '[data-kdate="d00"].past') === 1, "earlier ones included, faded");
   ok(await n(pg, ".wload tr:first-child th[scope=col]") === 53, "with one cell per week");
   await shot(pg, "overall-desktop-year");
   await click(pg, '[data-ozoom="3"]'); ok(await range(pg) === "Jul 1, 2027 to Sep 30, 2027" && await pressed(pg) === "Q3" && await n(pg, ".ovp .gline") === 0 && /Ended Mar 19/.test(await pg.locator('.ovrow[data-oproj="SWEAT"]').innerText()), "Q3: its own dates, no today line, and a note where a project has nothing");
   await click(pg, '[data-oyear="1"]'); ok(await range(pg) === "Jul 1, 2028 to Sep 30, 2028", "the arrows change the year");
-  await click(pg, '[data-ozoom="now"]'); ok(await range(pg) === "Jan 1, 2027 to Jun 30, 2027", "and This quarter and next goes back");
+  await click(pg, '[data-ozoom="now"]'); ok(await range(pg) === "Jan 25, 2027 to May 10, 2027", "and This quarter and next goes back");
 
   /* 3. weekly load */
   ok((await pg.locator(".wload tr th.p").allInnerTexts()).slice(1).join() === "Florencia,Luciana,Lucia,Arron,Jo", "one row per person, in the agreed order");
@@ -128,7 +134,7 @@ const srv = http.createServer((req, res) => {
   await click(pg, '.ovrow[data-oproj="BOOK2"] .ovtrack');
   const zoomOf = () => pg.locator('[data-pzoom][aria-pressed="true"]').innerText();
   ok(/^Book 2/.test(await pg.locator(".projhead").innerText()) && await n(pg, "#gscroll") === 1 && await pg.locator('[data-sproj="BOOK2"]').getAttribute("aria-pressed") === "true", "clicking a row opens that project's view");
-  ok(await zoomOf() === "Q1 Setup", "it opens on the current phase"); await shot(pg, "project-desktop");
+  ok(await zoomOf() === "Q1 Setup", "it opens on the current phase"); const tp = await today(); ok(tp.red && tp.w === 3 && tp.text === "Today" && tp.over && tp.top && tp.n === 1, "the project view has the same red Today line and label " + JSON.stringify(tp)); await shot(pg, "project-desktop");
   ok(await n(pg, "[data-crit]") === 1 && await n(pg, "[data-gedit]") === 1 && await n(pg, "[data-newms]") === 1 && await n(pg, "[data-showmenu]") === 1, "Critical path, Edit timeline, + Milestone and Show are still there");
   await click(pg, '[data-sproj="IGP"]'); ok(await zoomOf() === "Offer", "with no current phase it opens on the next one");
   await click(pg, '[data-pzoom="i3"]'); await click(pg, '[data-sproj="BOOK2"]'); await click(pg, '[data-pzoom="all"]'); await click(pg, '[data-sproj="IGP"]');
@@ -141,7 +147,7 @@ const srv = http.createServer((req, res) => {
 
   /* 6. end of the year: the zoom buttons already belong to the next one */
   pg = await open("arron", "2026-12-30T12:00:00");
-  ok(await range(pg) === "Oct 1, 2026 to Mar 31, 2027" && await n(pg, ".ovp .gline") === 1, "on Dec 30 it opens on Q4 and the next Q1");
+  ok(await range(pg) === "Dec 14, 2026 to Mar 30, 2027" && await n(pg, ".ovp .gline") === 1, "on Dec 30 Now runs into the next year");
   await click(pg, '[data-ozoom="1"]'); ok(await range(pg) === "Jan 1, 2027 to Mar 31, 2027", "and Q1 means the coming one");
   ok(!pg.errs.length, "no page errors (December)"); await pg.context().close();
 
