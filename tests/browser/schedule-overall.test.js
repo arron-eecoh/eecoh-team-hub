@@ -14,6 +14,7 @@ const person = (id, c) => ({ col: "people", id, data: { cap: c } });
 const kd = (id, title, cat, start, o) => ({ col: "dates", id, data: Object.assign({ title, short: title.slice(0, 10), cat, start, end: "", status: "ok", note: "" }, o) });
 const ROWS = [
   kd("d00", "Before the range", "launch", "2027-01-12"), kd("d0", "Winter promo", "launch", "2027-02-01"),
+  kd("l1", "Long campaign", "phase", "2027-01-05", { end: "2027-02-20" }), kd("l2", "Old campaign", "phase", "2027-01-05", { end: "2027-02-09" }), kd("l3", "Summer event", "other", "2027-06-20", { end: "2027-07-05" }),
   kd("r0", "Ends today", "phase", "2027-01-28", { end: "2027-02-10" }), kd("r1", "Running sale", "phase", "2027-02-03", { end: "2027-02-12" }), kd("r2", "Ended sale", "phase", "2027-02-04", { end: "2027-02-09" }),
   kd("r3", "One day, over", "other", "2027-02-05"), kd("r4", "Same start, still running", "phase", "2027-02-05", { end: "2027-02-19" }), kd("y1", "Yesterday", "other", "2027-02-09"), kd("t1", "Only today", "other", "2027-02-10"),
   kd("d1", "Course launch", "launch", "2027-03-10"), kd("d2", "Spring sale", "phase", "2027-05-03", { end: "2027-05-07", status: "tbc" }), kd("d3", "Mother's Day", "holiday", "2027-05-09"),
@@ -77,7 +78,7 @@ const srv = http.createServer((req, res) => {
   await shot(pg, "overall-desktop", true);
 
   /* key dates */
-  ok((await attrs(pg, ".ovdate", "kdate")).join() === "r0,d0,r1,r2,r4 r3,y1,t1,d1,d4 d2,d3", "one line per key date from the range's start on, of any type; two on the same day share it");
+  ok((await attrs(pg, ".ovdate", "kdate")).join() === "l1,r0,d0,r1,r2,r4 r3,y1,t1,d1,d4 d2,d3", "one line per key date from the range's start on, of any type; two on the same day share it");
   const op = await pg.evaluate(() => Object.fromEntries([...document.querySelectorAll(".ovdate")].map(e => [e.dataset.kdate, +getComputedStyle(e).opacity])));
   const faded = k => op[k] < .5, full = k => op[k] === 1;
   ok(faded("d0") && faded("y1") && full("t1") && full("d1") && full("d3"), "a one-day key date fades the day after; today's and the coming ones don't " + JSON.stringify(op));
@@ -87,6 +88,13 @@ const srv = http.createServer((req, res) => {
   const today = () => pg.evaluate(() => { const l = document.querySelector(".gline"), t = document.querySelector(".todaylb"), c = getComputedStyle(l), i = document.createElement("i"); i.style.color = "var(--bad)"; document.body.append(i); const red = getComputedStyle(i).color; i.remove(); const a = l.getBoundingClientRect(), b2 = t.getBoundingClientRect(), box = l.closest(".panel").getBoundingClientRect(); return { red: c.backgroundColor === red, w: a.width, text: t.textContent, over: Math.abs(a.left + a.width / 2 - b2.left - b2.width / 2) < 1.5, top: b2.top - box.top < 90 && b2.top > box.top, seen: document.elementsFromPoint(b2.left + b2.width / 2, b2.top + 3).length > 0, n: document.querySelectorAll(".todaylb").length }; });
   const tl = await today(); ok(tl.red && tl.w === 3 && tl.text === "Today" && tl.over && tl.top && tl.n === 1, "the today line is red, thicker, with a Today label at the top " + JSON.stringify(tl));
   ok(await pg.evaluate(() => { const was = REAL_TODAY; REAL_TODAY = "2027-11-30"; const r = ovRange(); REAL_TODAY = was; return r.from === "2027-11-15" && r.to === "2028-02-29"; }), "three months from Nov 30 ends on the last day of February");
+  ok(full("l1") && !("l2" in op) && !("d00" in op), "one that started before the range shows while it runs, at full strength; ended ones stay hidden");
+  const edge = () => pg.evaluate(() => { const T = document.querySelector(".ovhead .ovtrack").getBoundingClientRect(), d = document.querySelector(".ovdate").getBoundingClientRect(); return d.left + d.width / 2 - T.left; });
+  let ex = await edge(); ok(ex >= 4 && ex < 8, "it sits at the left edge (" + ex.toFixed(1) + "px)");
+  await pg.hover('[data-kdate="l1"]', { position: { x: 9, y: 60 } }); await pg.waitForTimeout(100);
+  ok(/Long campaign\s+Jan 5 to Feb 20/.test(await pg.locator("#gtip").innerText()), "hovering it shows its full dates");
+  await pg.mouse.move(5, 5); await pg.focus('[data-kdate="l1"]'); await pg.waitForTimeout(100);
+  ok(/Long campaign\s+Jan 5 to Feb 20/.test(await pg.locator("#gtip").innerText()) && /Jan 5 to Feb 20/.test(await pg.locator('[data-kdate="l1"]').getAttribute("aria-label")), "so does the keyboard"); await pg.evaluate(() => document.activeElement.blur());
   const kl = await pg.evaluate(() => { const r = s => document.querySelector(s).getBoundingClientRect(), T = r(".ovhead .ovtrack"), P = r(".ovp"), d = r('[data-kdate="d1"]'), rows = [...document.querySelectorAll(".ovrow")].pop().getBoundingClientRect(); return { at: (d.left + d.width / 2 - T.left) / T.width * 106, full: d.top <= P.top + 1 && d.bottom >= rows.bottom - 2 }; });
   ok(near(kl.at, 44.5) && kl.full, "the line sits on its date and crosses every project row " + JSON.stringify(kl));
   const lineAt = async id => { const r = await pg.locator('[data-kdate="' + id + '"]').boundingBox(); return [r.x + r.width / 2, r.y + r.height - 6]; };
@@ -104,6 +112,7 @@ const srv = http.createServer((req, res) => {
   ok(await n(pg, ".wload tr:first-child th[scope=col]") === 53, "with one cell per week");
   await shot(pg, "overall-desktop-year");
   await click(pg, '[data-ozoom="3"]'); ok(await range(pg) === "Jul 1, 2027 to Sep 30, 2027" && await pressed(pg) === "Q3" && await n(pg, ".ovp .gline") === 0 && /Ended Mar 19/.test(await pg.locator('.ovrow[data-oproj="SWEAT"]').innerText()), "Q3: its own dates, no today line, and a note where a project has nothing");
+  ex = await edge(); ok((await attrs(pg, ".ovdate", "kdate")).join() === "l3" && ex < 8, "in any range: Q3 starts with the date that runs into it, and the ones that end before it are left out");
   await click(pg, '[data-oyear="1"]'); ok(await range(pg) === "Jul 1, 2028 to Sep 30, 2028", "the arrows change the year");
   await click(pg, '[data-ozoom="now"]'); ok(await range(pg) === "Jan 25, 2027 to May 10, 2027", "and This quarter and next goes back");
 
