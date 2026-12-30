@@ -14,6 +14,8 @@ const person = (id, c) => ({ col: "people", id, data: { cap: c } });
 const kd = (id, title, cat, start, o) => ({ col: "dates", id, data: Object.assign({ title, short: title.slice(0, 10), cat, start, end: "", status: "ok", note: "" }, o) });
 const ROWS = [
   kd("d00", "Before the range", "launch", "2027-01-12"), kd("d0", "Winter promo", "launch", "2027-02-01"),
+  kd("r0", "Ends today", "phase", "2027-01-28", { end: "2027-02-10" }), kd("r1", "Running sale", "phase", "2027-02-03", { end: "2027-02-12" }), kd("r2", "Ended sale", "phase", "2027-02-04", { end: "2027-02-09" }),
+  kd("r3", "One day, over", "other", "2027-02-05"), kd("r4", "Same start, still running", "phase", "2027-02-05", { end: "2027-02-19" }), kd("y1", "Yesterday", "other", "2027-02-09"), kd("t1", "Only today", "other", "2027-02-10"),
   kd("d1", "Course launch", "launch", "2027-03-10"), kd("d2", "Spring sale", "phase", "2027-05-03", { end: "2027-05-07", status: "tbc" }), kd("d3", "Mother's Day", "holiday", "2027-05-09"),
   kd("d4", "Freight cut-off", "ship", "2027-05-03", { status: "tbc" }), kd("d5", "Black Friday", "holiday", "2027-11-26"),
   { col: "meta", id: "clients", data: { list: [{ id: "IGP", name: "Indie Grow", prio: "Low", phases: INDIE }, { id: "BOOK2", name: "Book 2", prio: "Medium", phases: BOOK2 }, { id: "SWEAT", name: "Sweat Equity", prio: "High" }, { id: "IDLE", name: "Nothing open", prio: "High" }, { id: "OLD", name: "Archived", archived: true }] } },
@@ -75,9 +77,13 @@ const srv = http.createServer((req, res) => {
   await shot(pg, "overall-desktop", true);
 
   /* key dates */
-  ok((await attrs(pg, ".ovdate", "kdate")).join() === "d0,d1,d4 d2,d3", "one line per key date from the range's start on, of any type; two on the same day share it");
-  const op = await pg.evaluate(() => [...document.querySelectorAll(".ovdate")].map(e => +getComputedStyle(e).opacity));
-  ok(op[0] < .5 && op.slice(1).every(x => x === 1), "a date before today is faded, the coming ones are not (" + op.join() + ")");
+  ok((await attrs(pg, ".ovdate", "kdate")).join() === "r0,d0,r1,r2,r4 r3,y1,t1,d1,d4 d2,d3", "one line per key date from the range's start on, of any type; two on the same day share it");
+  const op = await pg.evaluate(() => Object.fromEntries([...document.querySelectorAll(".ovdate")].map(e => [e.dataset.kdate, +getComputedStyle(e).opacity])));
+  const faded = k => op[k] < .5, full = k => op[k] === 1;
+  ok(faded("d0") && faded("y1") && full("t1") && full("d1") && full("d3"), "a one-day key date fades the day after; today's and the coming ones don't " + JSON.stringify(op));
+  ok(full("r1") && full("r0"), "one that lasts several days stays at full strength while it runs, its last day included");
+  ok(faded("r2"), "and fades once its last day has passed");
+  ok(full("r4 r3"), "a shared line stays full while one of its dates is still running");
   const today = () => pg.evaluate(() => { const l = document.querySelector(".gline"), t = document.querySelector(".todaylb"), c = getComputedStyle(l), i = document.createElement("i"); i.style.color = "var(--bad)"; document.body.append(i); const red = getComputedStyle(i).color; i.remove(); const a = l.getBoundingClientRect(), b2 = t.getBoundingClientRect(), box = l.closest(".panel").getBoundingClientRect(); return { red: c.backgroundColor === red, w: a.width, text: t.textContent, over: Math.abs(a.left + a.width / 2 - b2.left - b2.width / 2) < 1.5, top: b2.top - box.top < 90 && b2.top > box.top, seen: document.elementsFromPoint(b2.left + b2.width / 2, b2.top + 3).length > 0, n: document.querySelectorAll(".todaylb").length }; });
   const tl = await today(); ok(tl.red && tl.w === 3 && tl.text === "Today" && tl.over && tl.top && tl.n === 1, "the today line is red, thicker, with a Today label at the top " + JSON.stringify(tl));
   ok(await pg.evaluate(() => { const was = REAL_TODAY; REAL_TODAY = "2027-11-30"; const r = ovRange(); REAL_TODAY = was; return r.from === "2027-11-15" && r.to === "2028-02-29"; }), "three months from Nov 30 ends on the last day of February");
