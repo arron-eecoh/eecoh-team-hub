@@ -135,8 +135,6 @@ main { max-width: 1240px; margin: 0 auto; padding-left: max(16px, env(safe-area-
 .oosbar ul { margin: 6px 0 0; padding-left: 18px; }
 .oosbar li { margin: 4px 0; }
 .glabel button:hover { color: var(--accent); }
-.grp .glabel { font: 600 12px/1 var(--body); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding-top: 12px; background: var(--surface2); }
-.grp .gtrack { background: var(--surface2); }
 .gtrack { position: relative; min-height: 32px; background-image: repeating-linear-gradient(90deg, transparent 0 calc(var(--cw) - 1px), var(--line) calc(var(--cw) - 1px) var(--cw)); }
 .gbar { position: absolute; top: 5px; height: 22px; border-radius: 5px; border: 0; padding: 0 12px 0 7px; font: 500 11px/22px var(--body); color: var(--on-accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; cursor: grab; touch-action: none; user-select: none; }
 .gbar.dragging { cursor: grabbing; box-shadow: 0 6px 16px rgba(0,0,0,.25); z-index: 4; }
@@ -147,8 +145,6 @@ main { max-width: 1240px; margin: 0 auto; padding-left: max(16px, env(safe-area-
 .gbar.late { box-shadow: 0 0 0 2px var(--bad); }
 .b-Florencia { background: var(--p-flo); } .b-Lucia { background: var(--p-lucia); } .b-Luciana { background: var(--p-luciana); } .b-Arron { background: var(--p-arron); } .b-Toassign { background: var(--p-none); }
 .gline { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--accent); z-index: 1; pointer-events: none; }
-.gms { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px dashed var(--bad); z-index: 1; pointer-events: none; }
-.gms span { position: absolute; top: 2px; left: 4px; font: 500 10.5px var(--mono); color: var(--bad); background: var(--surface); padding: 1px 4px; border-radius: 3px; white-space: nowrap; }
 .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); align-items: center; }
 .legend i { display: inline-block; width: 12px; height: 8px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
 
@@ -333,12 +329,8 @@ body:has(#modalRoot:not(:empty)) .toast { bottom: auto; top: calc(12px + env(saf
 .gscroll .ghead { position: sticky; top: 0; z-index: 4; }
 .gscroll .ghead .glabel { z-index: 5; }
 .gscroll .glabel { display: flex; align-items: center; gap: 0; }
-.gscroll .glabel > button:not(.caret) { flex: 1 1 auto; min-width: 0; }
-.glabel .ind { display: inline-block; width: 16px; flex: none; }
-.glabel .caret, .glabel .ginit { flex: none; }
-.caret { border: 0; background: none; padding: 0 4px 0 0; color: var(--muted); font: 12px var(--mono); width: 16px; }
+.gscroll .glabel > button { flex: 1 1 auto; min-width: 0; }
 .ginit { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font: 600 10px/1 var(--body); color: var(--on-accent); margin-right: 6px; vertical-align: -3px; }
-.grp .glabel button.gtoggle { font: 600 12px/1 var(--body); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 .gsum { position: absolute; top: 12px; height: 6px; border-radius: 3px; background: var(--line); }
 .gsum i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
 .gbar .gt { pointer-events: none; }
@@ -499,15 +491,8 @@ a.ulink { color: var(--accent); text-decoration: underline; overflow-wrap: anywh
 .linking .gdia { animation: mspulse 1.2s ease-in-out infinite; }
 @keyframes mspulse { 50% { outline: 3px solid var(--accent); outline-offset: 3px; } }
 @media (prefers-reduced-motion: reduce) { .linking .gdia { animation: none; outline: 2px solid var(--accent); } }
-.msrow .glabel { background: var(--surface2); font-weight: 600; }
-.msrow .gtrack { background-color: var(--surface2); }
-.msrow.msub .glabel { background: var(--surface); font-weight: 500; }
-.msrow.msub .gtrack { background-color: transparent; }
 .msic { color: var(--m); }
-.gfc { position: absolute; top: 14px; height: 4px; border-radius: 2px; background: var(--line); }
 .gslip { position: absolute; top: 11px; height: 10px; background: var(--bad); opacity: .3; border-radius: 0 3px 3px 0; }
-.glinks .lk.ms { stroke-dasharray: 2 3; opacity: .7; }
-.glinks .lk.ms.bad { stroke-dasharray: 4 3; opacity: 1; }
 .gmsm { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px solid var(--m); opacity: .85; z-index: 1; pointer-events: none; }
 .gmsm button { pointer-events: auto; position: absolute; top: 2px; left: 4px; font: 600 10.5px var(--body); color: var(--m); background: var(--surface); border: 1px solid var(--m); padding: 1px 5px; border-radius: 4px; white-space: nowrap; cursor: pointer; }
 .lgdia { width: 9px !important; height: 9px !important; transform: rotate(45deg); background: var(--ink); border-radius: 1px !important; }
@@ -535,8 +520,6 @@ a.ulink { color: var(--accent); text-decoration: underline; overflow-wrap: anywh
 .glinks .ahcrit { fill: var(--crit); }
 .critbar { padding: 10px 14px; margin-bottom: 10px; border-left: 4px solid var(--crit); }
 .critlist { margin: 6px 0 0; padding-left: 18px; font-size: 13px; } .critlist li { margin: 3px 0; }
-.prpip { flex: none; display: inline-block; width: 3px; height: 16px; border-radius: 2px; margin-right: 5px; }
-.prpip.pr-Low { opacity: .45; }
 .prchip { display: inline-block; padding: 2px 9px; border-radius: 99px; color: var(--on-accent); font-size: 12px; font-weight: 600; }
 .cpill { background: var(--cs, var(--p-none-s)); color: var(--cc, var(--muted)); }
 .cpill i { width: 8px; height: 8px; border-radius: 2px; background: var(--cc, var(--p-none)); display: inline-block; }
@@ -590,6 +573,47 @@ a.ulink { color: var(--accent); text-decoration: underline; overflow-wrap: anywh
 .ggate { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid var(--m); opacity: .6; pointer-events: none; }
 .gtip { position: fixed; z-index: 20; max-width: 280px; background: var(--ink); color: var(--bg); border-radius: 10px; padding: 9px 12px; font-size: 13px; line-height: 1.45; box-shadow: 0 8px 24px rgba(0,0,0,.22); pointer-events: none; }
 .gtip b { display: block; font-size: 14px; } .gtip i { font-style: normal; opacity: .75; font-size: 12px; }
+/* schedule, Overall: projects on one timeline, then hours per person and week */
+.sprojs button .pill.st-hold { opacity: 1; font-size: 11px; }
+.ozoom { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-bottom: 12px; }
+.ozoom .btn[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.ozoom .oyear { display: inline-flex; align-items: center; gap: 4px; margin-right: 4px; }
+.ovp { --lw: 220px; position: relative; min-width: calc(var(--lw) + 600px); }
+.ovrow { display: grid; grid-template-columns: var(--lw) minmax(0, 1fr); border-bottom: 1px solid var(--line); }
+.ovrow:last-of-type { border-bottom: 0; }
+.ovrow[data-oproj] { cursor: pointer; } .ovrow[data-oproj]:hover .ovname button { color: var(--accent); }
+.ovname { position: sticky; left: 0; z-index: 3; background: var(--surface); border-right: 1px solid var(--line); padding: 8px 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; min-width: 0; }
+.ovname button { background: none; border: 0; padding: 0; font-weight: 600; text-align: left; overflow-wrap: anywhere; }
+.ovtrack { position: relative; min-height: 44px; overflow: hidden; }
+.ovmonth { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--line); font: 11px/1.2 var(--mono); color: var(--muted); padding: 8px 0 7px 5px; white-space: nowrap; overflow: hidden; pointer-events: none; }
+.ovhead .ovtrack { min-height: 30px; }
+.ovbar { position: absolute; height: 24px; border-radius: 6px; padding: 0 8px 0 16px; font: 600 12px/24px var(--body); color: var(--on-accent); background: var(--phc, var(--cc, var(--p-none))); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ovtrack .gdia.gate { box-shadow: 0 0 0 2px var(--surface); }
+.ovdates { position: absolute; left: var(--lw); right: 0; top: 0; bottom: 0; z-index: 1; pointer-events: none; }
+.ovdate { position: absolute; top: 0; bottom: 0; transform: translateX(-50%); padding: 0; border: 0; background: none; pointer-events: auto; cursor: help; }
+.ovdate::before { content: ""; position: absolute; top: 24px; bottom: 0; left: calc(50% - 1px); border-left: 2px solid var(--c, var(--muted)); opacity: .8; }
+.ovdate.tbc::before { border-left-style: dashed; }
+.ovdate::after { content: ""; position: absolute; top: 20px; left: calc(50% - 4px); width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--muted)); }
+.ovdate.done { opacity: .5; }
+.ovdate:hover::before, .ovdate:focus::before { border-left-width: 4px; left: calc(50% - 2px); opacity: 1; }
+.ovnone { position: absolute; left: 10px; top: 13px; }
+.ovrow.held .ovname button { color: var(--muted); }
+.ovrow.held .ovbar, .ovrow.held .gdia { filter: grayscale(1); opacity: .5; }
+table.wload { border-collapse: separate; border-spacing: 4px; width: 100%; }
+table.wload th { font: 500 11px var(--mono); color: var(--muted); padding: 4px; white-space: nowrap; }
+table.wload th.now { color: var(--accent); font-weight: 600; }
+table.wload th.p { position: sticky; left: 0; z-index: 2; background: var(--surface); text-align: left; font: 600 13px var(--body); color: var(--ink); padding: 4px 10px; }
+table.wload td { min-width: 92px; height: 46px; padding: 0; text-align: center; border-radius: 7px; font: 500 12.5px/1.3 var(--mono); box-shadow: inset 0 0 0 1px var(--line); }
+table.wload td.c0, table.wload td.c1, table.wload td.c3 { box-shadow: none; }
+table.wload td.c0, .legend i.wk0 { background: var(--p-none-s); }
+table.wload td button { width: 100%; min-height: 46px; border: 0; border-radius: 7px; background: none; padding: 4px 6px; font: inherit; color: inherit; white-space: nowrap; }
+table.wload td button[aria-expanded="true"] { box-shadow: inset 0 0 0 2px var(--ink); }
+table.wload td small { display: block; font-size: 11px; }
+.wkpanel { margin-top: 10px; padding: 12px 14px; }
+.wkpanel h3 { font-size: 16px; }
+.wkrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 9px 0; border-top: 1px solid var(--line); }
+.wkrow a { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+@media (max-width: 600px) { .ovp { --lw: 128px; } }
 /* projects panel: phases and priority */
 .pjx { flex-basis: 100%; display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface2); }
 .pjx input, .pjx select { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; min-width: 0; }
@@ -598,7 +622,7 @@ a.ulink { color: var(--accent); text-decoration: underline; overflow-wrap: anywh
 .phrow [data-ph=start], .phrow [data-ph=end] { flex: 0 1 132px; font-size: 13px; }
 .phrow .swrow[hidden] { display: none; }
 .phdot { width: 12px; height: 12px; border-radius: 3px; background: var(--phc); display: inline-block; flex: none; }
-@media (pointer: coarse) { .pjx .sw { width: 36px; height: 36px; } .pzoom .btn, .sprojs button { min-height: 40px; } [data-sched], [data-zoom] { min-height: 36px; } }
+@media (pointer: coarse) { .pjx .sw { width: 36px; height: 36px; } .pzoom .btn, .ozoom .btn, .sprojs button { min-height: 40px; } [data-sched], [data-zoom] { min-height: 36px; } }
 
 /* hub feedback: a button on every screen, and a tab to review what the team sends */
 .fbbtn { position: fixed; right: max(14px, env(safe-area-inset-right, 0px)); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); z-index: 25; display: inline-flex; align-items: center; gap: 7px; padding: 9px 14px; border-radius: 99px; border: 1px solid var(--accent); background: var(--surface); color: var(--accent); font-size: 13px; font-weight: 600; box-shadow: 0 6px 18px rgba(0,0,0,.16); }
@@ -689,19 +713,19 @@ const S = { tasks: {}, ideas: {}, flags: {}, people: {}, dates: {}, comments: {}
   me: "Arron", view: "today", boardOwner: "All",
   f: { owner: "All", client: "All", group: "All", q: "", hideDone: true },
   list: { status: "open", due: "", sort: "end", sel: new Set() },
-  sched: "gantt", dayW: 46, collapsed: {}, cal: null, calSel: null, calHidden: {}, calTasks: true,
-  hoursMonth: null, hoursPerson: "All", undo: null, autoBackup: false, backupState: "idle", backupMsg: "", restorePreview: null, openRebalance: null, peers: [], room: null, requests: {}, milestones: {}, feedback: {}, changes: {}, chgHide: {}, fbf: "new", fbSort: (() => { try { return localStorage.getItem("hub-fbsort") || "date"; } catch (e) { return "date"; } })(), dash: "hours", dashP: "week", sproj: "", pzoom: "all", gx: null, calMs: true, colors: {}, crit: false, drawerWide: (() => { try { return localStorage.getItem("hub-dwide") !== "0"; } catch (e) { return true; } })(), bellOpen: false };
+  sched: "gantt", dayW: 46, cal: null, calSel: null, calHidden: {}, calTasks: true,
+  hoursMonth: null, hoursPerson: "All", undo: null, autoBackup: false, backupState: "idle", backupMsg: "", restorePreview: null, openRebalance: null, peers: [], room: null, requests: {}, milestones: {}, feedback: {}, changes: {}, chgHide: {}, fbf: "new", fbSort: (() => { try { return localStorage.getItem("hub-fbsort") || "date"; } catch (e) { return "date"; } })(), dash: "hours", dashP: "week", sproj: "", pz: {}, oz: null, wk: "", gx: null, calMs: true, colors: {}, crit: false, drawerWide: (() => { try { return localStorage.getItem("hub-dwide") !== "0"; } catch (e) { return true; } })(), bellOpen: false };
 const local = (() => { try { return JSON.parse(localStorage.getItem(LKEY) || "{}") || {}; } catch (e) { return {}; } })();
 if (local.me) S.me = local.me;
 if (local.autoBackup) S.autoBackup = true;
-if (local.collapsed) S.collapsed = local.collapsed;
 if (local.sched) S.sched = local.sched;
 if (typeof local.sproj === "string") S.sproj = local.sproj; /* gby, colorBy and lw from older versions are ignored */
+if (local.pz && typeof local.pz === "object") S.pz = local.pz; /* last zoom per project: a phase id, "all", or a day width (S, M, L) */
 if (local.crit) S.crit = true;
 if (local.chgHide) S.chgHide = local.chgHide;
 if (local.dayW) S.dayW = local.dayW;
 if (local.f) Object.assign(S.f, local.f);
-function saveLocal() { try { localStorage.setItem(LKEY, JSON.stringify({ me: S.me, autoBackup: S.autoBackup, collapsed: S.collapsed, sched: S.sched, dayW: S.dayW, f: S.f, sproj: S.sproj, crit: S.crit, chgHide: S.chgHide })); } catch (e) {} }
+function saveLocal() { try { localStorage.setItem(LKEY, JSON.stringify({ me: S.me, autoBackup: S.autoBackup, sched: S.sched, dayW: S.dayW, f: S.f, sproj: S.sproj, pz: S.pz, crit: S.crit, chgHide: S.chgHide })); } catch (e) {} }
 
 /* ===================== helpers ===================== */
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -845,22 +869,17 @@ function filterBar(opts2) {
     (opts2.extra || "") + "</div>";
 }
 
-/* calendar range for schedule + load */
-function dayRange(list) {
-  const open = (list || tasks()).filter(t => t.start);
-  let a = open.reduce((m, t) => t.start < m ? t.start : m, addWork(TODAY, -3));
-  if (a < addWork(TODAY, -15)) a = addWork(TODAY, -15);
-  let b = open.reduce((m, t) => t.end > m ? t.end : m, addWork(TODAY, 10));
-  let days = workdays(addWork(a, 0), b);
-  if (days.length > 70) days = days.slice(0, 70);
-  return days;
+/* the workdays a task's hours are spread over, from today on (overdue work counts today). Empty for work that adds no load: done, on hold, undated, or split into subtasks */
+function loadDays(t) {
+  if (isDone(t) || onHold(t) || !t.start || kids(t.id).length) return [];
+  const ds = workdays(t.start, t.end).filter(d => d >= TODAY);
+  return ds.length ? ds : [TODAY];
 }
 function loadMap(days) {
   const m = {}; OWNERS.forEach(o => { m[o] = {}; days.forEach(d => m[o][d] = 0); });
   tasks().forEach(t => {
-    if (isDone(t) || onHold(t) || !t.start || !m[t.owner] || kids(t.id).length) return;
-    let ds = workdays(t.start, t.end).filter(d => d >= TODAY);
-    if (!ds.length) ds = [TODAY];
+    if (!m[t.owner]) return;
+    const ds = loadDays(t);
     ds.forEach(d => { if (m[t.owner][d] != null) m[t.owner][d] += (+t.hrs || 0) / ds.length; });
   });
   return m;
@@ -1394,21 +1413,6 @@ function drawLinks() {
     h += '<path class="lk' + (bad ? " bad" : "") + (cr ? " crit" : S.crit ? " dim" : "") + '" d="' + d + '" marker-end="url(#' + (bad ? "ahBad" : cr ? "ahCrit" : "ahOk") + ')"/>' +
       '<path class="lkhit" d="' + d + '" data-linkinfo="' + t.id + '"><title>' + esc(task(t.dep).item + " → " + t.item + (bad ? " (out of sequence)" : "") + ". Tap to change.") + "</title></path>";
   });
-  if (!(S.gx && S.gx.proj)) { /* in a project's lanes the lane itself shows which milestone a task feeds */
-    const dpos = {}, gr = g.getBoundingClientRect();
-    g.querySelectorAll(".gdia[data-msbar]").forEach(el => { const r = el.getBoundingClientRect(); dpos[el.dataset.msbar] = { x: r.left + r.width / 2 - gr.left, t: r.top - gr.top, b: r.bottom - gr.top, y: r.top + r.height / 2 - gr.top }; });
-    tasks().forEach(t => {
-      const a = pos[t.id], m = msOf(t.ms), d = m && dpos[m.id]; if (!a || !d || isDone(t)) return;
-      const bad = t.end && m.date && t.end > m.date, up = d.y < a.y, yEnd = up ? d.b + 1 : d.t - 1;
-      const path = a.r + 6 <= d.x ? "M" + (a.r + 1) + " " + a.y + "H" + d.x + "V" + yEnd : "M" + (a.r + 1) + " " + a.y + "H" + (a.r + 6) + "V" + (up ? a.t - 3 : a.b + 3) + "H" + d.x + "V" + yEnd;
-      h += '<path class="lk ms' + (bad ? " bad" : "") + '" d="' + path + '" marker-end="url(#' + (bad ? "ahBad" : "ahOk") + ')"/>';
-    });
-    mss().forEach(sm => {
-      const p = msOf(sm.parent), a = dpos[sm.id], d = p && dpos[p.id]; if (!a || !d || sm.status === "done") return;
-      const bad = sm.date > p.date, x1 = a.x + 8, path = d.x >= x1 + 4 ? "M" + x1 + " " + a.y + "H" + d.x + "V" + (d.b + 1) : "M" + a.x + " " + (a.t - 1) + "V" + (d.y) + "H" + (d.x + 8);
-      h += '<path class="lk ms' + (bad ? " bad" : "") + '" d="' + path + '" marker-end="url(#' + (bad ? "ahBad" : "ahOk") + ')"/>';
-    });
-  }
   h += '<line id="gtemp" class="lk temp" x1="0" y1="0" x2="0" y2="0" visibility="hidden"/>';
   svg.innerHTML = h;
 }
@@ -2061,10 +2065,10 @@ function vToday() {
 
 /* --- schedule: gantt --- */
 function scheduleHead() {
-  return '<div class="vhead"><div><h2>Schedule</h2><p>' + (S.sched === "gantt" ? "Dates and task names stay in view while you scroll. Tap a bar or a name to open the task. To move bars or link tasks, press Edit timeline first, so nothing moves by accident." : "Key dates for the team: launches, shipping, holidays and meetings. Tap a day to see what's on and what's due.") + "</p></div>" +
+  return '<div class="vhead"><div><h2>Schedule</h2><p>' + (S.sched === "gantt" ? !curProj() ? "Every active project on one timeline, and each person's planned hours per week. Tap a project to open its plan, or a week to see its tasks." : "Dates and task names stay in view while you scroll. Tap a bar or a name to open the task. To move bars or link tasks, press Edit timeline first, so nothing moves by accident." : "Key dates for the team: launches, shipping, holidays and meetings. Tap a day to see what's on and what's due.") + "</p></div>" +
     '<div class="row"><button class="btn sm pri" type="button" data-newms="">+ Milestone</button><div class="seg" role="group" aria-label="Schedule view"><button type="button" data-sched="gantt" aria-pressed="' + (S.sched === "gantt") + '">Timeline</button><button type="button" data-sched="calendar" aria-pressed="' + (S.sched === "calendar") + '">Calendar</button></div></div></div>';
 }
-function vSchedule() { return scheduleHead() + (S.sched === "gantt" ? projButtons() + vGantt() : vCalendar()); }
+function vSchedule() { return scheduleHead() + (S.sched === "gantt" ? projButtons() + (curProj() ? vGantt() : vOverall()) : vCalendar()); }
 /* --- schedule by project --- */
 /* subtasks without their own project or milestone follow their parent */
 const upTo = (t, get) => { let c = t, n = 0; while (c && n++ < 20) { const v = get(c); if (v) return v; c = task(c.parent); } return ""; };
@@ -2080,7 +2084,7 @@ function schedProjects() {
 /* the project shown on the timeline; "" is Overall (also when the remembered one is archived or finished) */
 const curProj = () => S.sproj && schedProjects().some(c => c.id === S.sproj) ? S.sproj : "";
 function projButtons() {
-  const cur = curProj(), b = (id, name, prio) => '<button type="button" data-sproj="' + esc(id) + '" aria-pressed="' + (cur === id) + '">' + esc(name) + (prio ? " <span>" + esc(prio) + "</span>" : "") + "</button>";
+  const cur = curProj(), hold = '<span class="pill st-hold">On hold</span>', b = (id, name, prio) => '<button type="button" data-sproj="' + esc(id) + '" aria-pressed="' + (cur === id) + '">' + esc(name) + (prio ? " <span>" + esc(prio) + "</span>" : "") + (isHeld(id) ? " " + hold : "") + "</button>";
   return '<div class="sprojs" role="group" aria-label="Project">' + b("", "Overall") + schedProjects().map(c => b(c.id, c.name, c.prio)).join("") + "</div>";
 }
 const fmtYr = s => fmt(s) + (s.slice(0, 4) !== REAL_TODAY.slice(0, 4) ? ", " + s.slice(0, 4) : "");
@@ -2110,28 +2114,111 @@ function barTip(id) {
 }
 function hideTip() { const x = document.getElementById("gtip"); if (x) x.remove(); document.querySelectorAll('[aria-describedby="gtip"]').forEach(b => b.removeAttribute("aria-describedby")); }
 function showTip(bar) {
-  hideTip(); const mk = bar.matches(".rmark"); if (!mk && (!S.gx || !S.gx.proj || drag || ldrag)) return;
-  const x = document.createElement("div"); x.id = "gtip"; x.className = "gtip"; x.setAttribute("role", "tooltip"); x.innerHTML = mk ? markTip(bar.dataset.chg) : barTip(bar.dataset.bar); document.body.appendChild(x); bar.setAttribute("aria-describedby", "gtip");
+  hideTip(); const kd = bar.matches(".ovdate"), mk = kd || bar.matches(".rmark"); if (!mk && (!S.gx || !S.gx.proj || drag || ldrag)) return;
+  const x = document.createElement("div"); x.id = "gtip"; x.className = "gtip"; x.setAttribute("role", "tooltip"); x.innerHTML = kd ? dateTip(bar.dataset.kdate) : mk ? markTip(bar.dataset.chg) : barTip(bar.dataset.bar); document.body.appendChild(x); bar.setAttribute("aria-describedby", "gtip");
   const r = bar.getBoundingClientRect(), w = x.offsetWidth, h = x.offsetHeight;
   x.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + "px"; x.style.top = (r.bottom + 8 + h > innerHeight ? Math.max(8, r.top - h - 8) : r.bottom + 8) + "px";
+  if (kd) { x.style.left = (r.right + 6 + w > innerWidth - 8 ? Math.max(8, r.left - w - 6) : r.right + 6) + "px"; x.style.top = Math.max(8, Math.min(innerHeight - h - 8, r.top + 34)) + "px"; } /* the line is tall: the name goes beside its top */
 }
-document.addEventListener("pointerover", e => { if (e.pointerType === "touch") return; const b = e.target.closest && e.target.closest("#gscroll [data-bar], .rmark"); if (b) { if (b.getAttribute("aria-describedby") !== "gtip") showTip(b); } else if (document.getElementById("gtip") && !(document.activeElement && document.activeElement.matches('[aria-describedby="gtip"]'))) hideTip(); });
-document.addEventListener("focusin", e => { const b = e.target.closest && e.target.closest("#gscroll [data-bar], .rmark"); if (b && (b.matches(":focus-visible") || b.matches(".rmark"))) showTip(b); else hideTip(); });
+const dateTip = ids => ids.split(" ").map(id => S.dates[id]).filter(Boolean).map(e => "<b>" + esc(e.title) + "</b>" + esc(rangeTxt(e)) + " · " + esc(CATS[e.cat] || e.cat) + (e.status === "tbc" ? " · to confirm" : "")).join("");
+document.addEventListener("pointerover", e => { if (e.pointerType === "touch") return; const b = e.target.closest && e.target.closest("#gscroll [data-bar], .rmark, .ovdate"); if (b) { if (b.getAttribute("aria-describedby") !== "gtip") showTip(b); } else if (document.getElementById("gtip") && !(document.activeElement && document.activeElement.matches('[aria-describedby="gtip"]'))) hideTip(); });
+document.addEventListener("focusin", e => { const b = e.target.closest && e.target.closest("#gscroll [data-bar], .rmark, .ovdate"); if (b && (b.matches(":focus-visible") || b.matches(".rmark, .ovdate"))) showTip(b); else hideTip(); });
 document.addEventListener("pointerdown", hideTip); /* scrolling: the summary follows its bar while the mouse or keyboard is still on it */
 document.addEventListener("scroll", () => { const b = document.querySelector('[aria-describedby="gtip"]'); if (!b) return; if (b.matches(":hover") || b === document.activeElement) showTip(b); else hideTip(); }, true);
+/* --- schedule: Overall. Projects on one timeline, then planned hours per person and week --- */
+const NO_CAP = ["Arron", "Jo"]; /* no daily cap (Florencia, Dec 30): plain hours, never over or "set usual hours", even if a cap is saved */
+const LOAD_ORDER = ["Florencia", "Luciana", "Lucia", "Arron", "Jo"];
+/* the dates shown. S.oz is { y, q } (q 0 = whole year); null = the current quarter and the next.
+   y is the year the zoom buttons belong to: in October to December that is already the next one, where the plan continues */
+function ovRange() {
+  const t = pd(REAL_TODAY), cq = Math.floor(t.getMonth() / 3), z = S.oz, y = z ? z.y : cq === 3 ? t.getFullYear() + 1 : t.getFullYear();
+  const a = z ? new Date(y, z.q ? (z.q - 1) * 3 : 0, 1) : new Date(t.getFullYear(), cq * 3, 1);
+  return { y, from: iso(a), to: iso(new Date(a.getFullYear(), a.getMonth() + (!z ? 6 : z.q ? 3 : 12), 0)) };
+}
+const plusDays = (s, n) => { const d = pd(s); d.setDate(d.getDate() + n); return iso(d); };
+const hrsTxt = h => String(Math.round(h * 10) / 10);
+function vOverall() {
+  const R = ovRange(), z = S.oz, btn = (v, name, on) => '<button class="btn sm" type="button" data-ozoom="' + v + '" aria-pressed="' + on + '">' + name + "</button>";
+  return '<div class="ozoom" role="group" aria-label="Zoom">' + btn("now", "This quarter and next", !z) +
+    '<span class="oyear"><button class="btn sm ghost" type="button" data-oyear="-1" aria-label="Previous year">‹</button><b class="num">' + R.y + '</b><button class="btn sm ghost" type="button" data-oyear="1" aria-label="Next year">›</button></span>' +
+    btn(0, "Whole year", !!z && !z.q) + [1, 2, 3, 4].map(q => btn(q, "Q" + q, !!z && z.q === q)).join("") +
+    '<span class="small muted" data-orange>' + fmt(R.from) + ", " + R.from.slice(0, 4) + " to " + fmt(R.to) + ", " + R.to.slice(0, 4) + "</span></div>" + ovProjects(R) + ovLoad(R);
+}
+function ovProjects(R) {
+  const day = (a, b) => Math.round((pd(b) - pd(a)) / 864e5), total = day(R.from, R.to) + 1, pct = n => Math.round(n / total * 1e5) / 1e3;
+  const months = []; for (let d = pd(R.from); iso(d) <= R.to; d.setMonth(d.getMonth() + 1)) months.push(new Date(d));
+  const grid = txt => months.map((d, i) => '<div class="ovmonth" style="left:' + pct(day(R.from, iso(d))) + "%;width:" + pct(new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()) + '%">' + (txt ? MON[d.getMonth()] + (!i || !d.getMonth() ? " " + d.getFullYear() : "") : "") + "</div>").join("");
+  const list = schedProjects(), rows = list.map(c => {
+    const phases = phasesOf(c.id), ms = projMains(c.id), held = isHeld(c.id);
+    let bars = phases.map(p => ({ id: p.id, name: p.name, start: p.start, end: p.end, css: "--phc:" + phaseVar(p), cl: "" }));
+    if (!bars.length) {
+      const ds = tasks().filter(t => projOf(t) === c.id).flatMap(t => [t.start, t.end]).concat(ms.flatMap(m => [m.date].concat(subsOf(m.id).map(x => x.date)))).filter(Boolean).sort();
+      if (ds.length) bars = [{ id: "", name: rangeTxt({ start: ds[0], end: ds[ds.length - 1] }), start: ds[0], end: ds[ds.length - 1], css: "", cl: " " + ckey(c.id) }];
+    }
+    const first = bars.map(b => b.start).sort()[0], last = bars.map(b => b.end).sort().pop();
+    const shown = bars.filter(b => b.start <= R.to && b.end >= R.from).map(b => { const a = day(R.from, b.start > R.from ? b.start : R.from), e = day(R.from, b.end < R.to ? b.end : R.to) + 1; return Object.assign({ box: [a, e] }, b); });
+    const pack = packRows(shown.map(b => b.box)), gates = ms.filter(m => isGate(m) && m.date && m.date >= R.from && m.date <= R.to);
+    const none = shown.length || gates.length ? "" : '<span class="ovnone small muted">' + (!first ? "No dates yet" : first > R.to ? "Starts " + fmtYr(first) : last < R.from ? "Ended " + fmtYr(last) : "Nothing planned in these dates") + "</span>";
+    return '<div class="ovrow' + (held ? " held" : "") + '" data-oproj="' + esc(c.id) + '"><div class="ovname"><button type="button" data-oproj="' + esc(c.id) + '">' + esc(c.name) + "</button>" + (c.prio ? '<span class="small muted">' + esc(c.prio) + "</span>" : "") + (held ? '<span class="pill st-hold">On hold</span>' : "") + "</div>" +
+      '<div class="ovtrack" style="min-height:' + (pack.n * 28 + 16) + 'px">' + grid(false) +
+      shown.map((b, i) => '<div class="ovbar' + b.cl + '" data-ophase="' + esc(b.id) + '" style="' + (b.css ? b.css + ";" : "") + "left:" + pct(b.box[0]) + "%;width:calc(" + pct(b.box[1] - b.box[0]) + "% - 2px);top:" + (pack.rows[i] * 28 + 10) + 'px" title="' + esc((b.id ? b.name + " · " : "") + rangeTxt(b)) + '">' + esc(b.name) + "</div>").join("") +
+      gates.map(m => '<span class="gdia gate mst-' + msInfo(m).status + '" role="img" data-ogate="' + esc(m.id) + '" style="left:clamp(15px, ' + pct(day(R.from, m.date) + .5) + "%, calc(100% - 15px));top:" + (pack.n * 14 - 2) + 'px" title="' + esc("Gate: " + m.title + " · " + fmt(m.date)) + '" aria-label="' + esc("Gate: " + m.title + ", " + fmt(m.date)) + '"></span>').join("") + none + "</div></div>";
+  }).join("");
+  /* key dates from the Calendar: a line at the day each one starts; dates on the same day share it */
+  const byDay = {}; Object.values(S.dates).filter(e => e.start && e.start >= R.from && e.start <= R.to).forEach(e => { (byDay[e.start] = byDay[e.start] || []).push(e); });
+  const kdays = Object.keys(byDay).sort(), kcats = Object.keys(CATS).filter(k => kdays.some(d => byDay[d].some(e => e.cat === k)));
+  const lines = kdays.map((d, i) => {
+    const l = byDay[d].sort((a, b) => Object.keys(CATS).indexOf(a.cat) - Object.keys(CATS).indexOf(b.cat)), gap = Math.min(i ? day(kdays[i - 1], d) : 99, kdays[i + 1] ? day(d, kdays[i + 1]) : 99);
+    return '<button type="button" class="ovdate c-' + esc(l[0].cat) + (l.every(e => e.status === "tbc") ? " tbc" : "") + (l.every(e => e.status === "done") ? " done" : "") + '" data-kdate="' + esc(l.map(e => e.id).join(" ")) + '" style="left:' + pct(day(R.from, d) + .5) + "%;width:min(13px, " + pct(gap) + '%)" aria-label="' + esc("Key date: " + l.map(e => e.title + ", " + rangeTxt(e) + (e.status === "tbc" ? ", to confirm" : "")).join("; ")) + '"></button>';
+  }).join("");
+  const f = REAL_TODAY >= R.from && REAL_TODAY <= R.to ? (day(R.from, REAL_TODAY) + .5) / total : null;
+  return '<div class="sec">Projects</div>' + (list.length ? '<div class="panel lwrap" data-ovscroll><div class="ovp"><div class="ovrow ovhead"><div class="ovname small muted">Project</div><div class="ovtrack">' + grid(true) + "</div></div>" + rows + '<div class="ovdates">' + lines + "</div>" +
+    (f == null ? "" : '<div class="gline" style="left:calc(var(--lw) + (100% - var(--lw)) * ' + f.toFixed(5) + ')"></div>') + "</div></div>" +
+    '<div class="legend" style="margin-top:8px"><span><i class="lgdia" style="background:var(--accent)"></i>Gate (Arron approves)</span><span><i style="background:var(--accent);width:2px"></i>Today</span><span>Bars are the project\'s phases. With no phases, one bar from its first date to its last</span>' + kcats.map(k => '<span class="c-' + k + '"><i style="background:var(--c);width:2px;height:12px"></i>' + CATS[k] + "</span>").join("") + (kcats.length ? "<span>Point at a line to see its name. Dashed: date to confirm</span>" : "") + '</div>' : '<div class="panel empty">No active projects.</div>');
+}
+function ovLoad(R) {
+  const weeks = []; for (let w = mondayOf(addWork(R.from, 0)); w <= R.to; w = plusDays(w, 7)) weeks.push(w);
+  const daysOf = w => [0, 1, 2, 3, 4].map(n => plusDays(w, n)), m = loadMap(weeks.flatMap(daysOf)), now = mondayOf(TODAY), r1 = h => Math.round(h * 10) / 10;
+  const info = (p, w) => { const free = NO_CAP.includes(p), c = free ? null : cap(p), h = r1(daysOf(w).reduce((s, d) => s + m[p][d], 0)), max = c == null ? null : r1(c * 5); return { h, max, free, over: max != null && h > max ? r1(h - max) : 0 }; };
+  const rows = LOAD_ORDER.map(p => '<tr><th class="p" scope="row">' + p + "</th>" + weeks.map(w => {
+    if (w < now) return '<td class="c0" title="Past week: open work is counted from today on">–</td>';
+    const i = info(p, w), txt = i.max == null ? hrsTxt(i.h) + " h" : hrsTxt(i.h) + " / " + hrsTxt(i.max) + " h", key = p + "|" + w;
+    return '<td class="' + (i.free ? "" : i.max == null ? "c0" : i.over ? "c3" : i.max && i.h >= i.max * .8 ? "c1" : "") + '"><button type="button" id="wk-' + p + "-" + w + '" data-wk="' + key + '" aria-expanded="' + (S.wk === key) + '" aria-label="' + p + ", week of " + fmt(w) + ": " + txt + (i.free ? ", no cap" : i.max == null ? ", usual hours not set" : i.over ? ", over by " + hrsTxt(i.over) + " h" : "") + '">' + txt + (i.free ? '<small class="muted">no cap</small>' : i.max == null ? "<small>set usual hours</small>" : i.over ? "<small>over</small>" : "") + "</button></td>";
+  }).join("") + "</tr>").join("");
+  let panel = ""; const [who, wk] = S.wk.split("|");
+  if (LOAD_ORDER.includes(who) && weeks.includes(wk) && wk >= now) {
+    const i = info(who, wk), ds = new Set(daysOf(wk));
+    const list = tasks().filter(t => t.owner === who).map(t => { const all = loadDays(t), n = all.filter(d => ds.has(d)).length; return { t, n, h: n ? (+t.hrs || 0) * n / all.length : 0 }; }).filter(x => x.n).sort((a, b) => b.h - a.h || a.t.item.localeCompare(b.t.item));
+    panel = '<div class="panel wkpanel" id="wkPanel" role="region" aria-label="Tasks that week"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h3>' + who + ", " + fmt(wk) + " to " + fmt(plusDays(wk, 4)) + '</h3><button class="btn sm ghost" type="button" data-wkclose>Close</button></div>' +
+      '<p class="small" style="margin:0 0 8px">' + (i.free ? hrsTxt(i.h) + " h planned. No daily cap." : i.max == null ? hrsTxt(i.h) + ' h planned. Usual daily hours aren\'t set. <button class="tlink" type="button" data-view="load">Open Team load</button>' : hrsTxt(i.h) + " of " + hrsTxt(i.max) + " h planned" + (i.over ? ' <span class="pill st-late">' + hrsTxt(i.over) + " h over</span>" : "")) + "</p>" +
+      (list.length ? list.map(({ t, h }) => '<div class="wkrow" data-wktask="' + t.id + '"><a href="#task=' + encodeURIComponent(t.id) + '">' + esc(t.item) + '</a><span class="num">' + hrsTxt(h) + ' h</span><span class="small muted">' + esc(clientName(projOf(t)) || "No project") + " · " + rangeTxt(t) + (t.end && t.end < TODAY ? " · overdue, counted today" : "") + "</span></div>").join("") : '<div class="small muted">Nothing planned.</div>') + "</div>";
+  }
+  return '<div class="sec">Weekly load</div><p class="small muted" style="margin:0 0 8px">Planned hours of open tasks, spread over their workdays from today on, against usual daily hours × 5. Arron and Jo have no cap. Done and on-hold work is not counted.</p>' +
+    '<div class="panel lwrap" data-ovscroll><table class="wload"><tr><th class="p">Week of</th>' + weeks.map(w => '<th scope="col"' + (w === now ? ' class="now" title="This week"' : "") + ">" + fmt(w) + "</th>").join("") + "</tr>" + rows + "</table></div>" +
+    '<div class="legend" style="margin-top:8px"><span><i class="c3"></i>Over</span><span><i class="c1"></i>80 to 100%</span><span><i class="wk0"></i>No usual hours set, or a past week</span></div>' + panel;
+}
+/* bring today into view, just after the names that stay on the left */
+function ovScrollToday() {
+  document.querySelectorAll("#view [data-ovscroll]").forEach(b => { const t = b.querySelector(".gline, th.now"), n = b.querySelector(".ovname, th.p"); b.scrollLeft = t ? Math.max(0, t.offsetLeft - n.offsetWidth - 24) : 0; });
+}
+/* the zoom a project opens on: the last one picked on this device, else the current phase, the next one, or the whole plan */
+function pzoomOf(pid, phases) {
+  const z = S.pz[pid]; if (z === "all" || phases.some(p => p.id === z)) return z;
+  const c = phases.find(p => p.start <= REAL_TODAY && p.end >= REAL_TODAY) || phases.find(p => p.start > REAL_TODAY); return c ? c.id : "all";
+}
 function vGantt() {
-  const P = curProj(), phases = P ? phasesOf(P) : [], pMains = P ? projMains(P) : [], pIds = new Set(pMains.map(m => m.id));
+  const P = curProj(), phases = phasesOf(P), pMains = projMains(P), pIds = new Set(pMains.map(m => m.id));
   /* inside an on-hold project its own tasks still show; only tasks paused one by one are hidden */
-  const paused = t => P ? !isDone(t) && t.status === "On hold" : onHold(t);
-  const inView = t => !P || projOf(t) === P || pIds.has((mainOf(msFor(t)) || {}).id);
+  const paused = t => !isDone(t) && t.status === "On hold";
+  const inView = t => projOf(t) === P || pIds.has((mainOf(msFor(t)) || {}).id);
   const visible = tasks().filter(t => inView(t) && passF(t, true) && !(S.f.hideDone && isDone(t)) && !(hideHeld() && paused(t)));
   const critAll = critInfo(P), crit = S.crit ? critAll : { ids: new Set(), ends: [] };
   const oosVis = oosList().filter(x => visible.includes(x.t) && !isDone(x.t));
-  const days = P ? projRange(visible, phases, pMains.concat(pMains.flatMap(m => subsOf(m.id)))) : dayRange(visible.concat(mss().filter(m => m.date && m.status !== "done").map(m => ({ start: m.date, end: m.date })))), ti = days.indexOf(TODAY);
-  const zoomed = phases.find(p => p.id === S.pzoom), lw = innerWidth <= 600 ? 160 : P ? 230 : 360;
+  const days = projRange(visible, phases, pMains.concat(pMains.flatMap(m => subsOf(m.id)))), ti = days.indexOf(TODAY);
+  const pz = pzoomOf(P, phases), zoomed = phases.find(p => p.id === pz), lw = innerWidth <= 600 ? 160 : 230;
   /* with phases the days are fitted to the screen: the whole plan, or one phase. Otherwise S, M or L */
   const zLen = zoomed ? workdays(zoomed.start, zoomed.end).length : days.length;
-  const cw = phases.length ? Math.max(zoomed ? 8 : 2.6, Math.min(70, Math.floor(ganttRoom(lw) / Math.max(1, zLen) * 100) / 100)) : S.dayW;
+  const dayW = typeof S.pz[P] === "number" ? S.pz[P] : S.dayW, cw = phases.length ? Math.max(zoomed ? 8 : 2.6, Math.min(70, Math.floor(ganttRoom(lw) / Math.max(1, zLen) * 100) / 100)) : dayW;
   const width = days.length * cw, fit = cw < 24, gap = fit ? Math.min(1, cw / 6) : 3;
   const idx = d => { let i = days.indexOf(d); if (i >= 0) return i; if (d < days[0]) return 0; if (d > days[days.length - 1]) return days.length - 1; return days.findIndex(x => x > d); };
   const idxEnd = d => { const i = days.findIndex(x => x > d); return i < 0 ? days.length - 1 : Math.max(0, i - 1); }; /* a weekend end date counts to the Friday before */
@@ -2141,7 +2228,7 @@ function vGantt() {
   const cellTxt = c => c.n * cw < 34 ? "" : cw >= 8 ? fmt(c.d) : MON[pd(c.d).getMonth()] + (c.i === 0 || pd(c.d).getMonth() === 0 ? (c.n * cw > 64 ? " " + c.d.slice(0, 4) : " '" + c.d.slice(2, 4)) : "");
   const pBox = phases.map(p => { const a = idx(p.start) * cw; return [a, Math.max(a + 6, (idxEnd(p.end) + 1) * cw)]; }), pPack = packRows(pBox);
   const bands = phases.length ? '<div class="glabel small muted">Phases</div><div class="gphases" style="width:' + width + "px;height:" + (pPack.n * 27 + 3) + 'px">' + phases.map((p, i) => '<div class="gphase" data-phase="' + esc(p.id) + '" style="--phc:' + phaseVar(p) + ";left:" + pBox[i][0] + "px;width:" + (pBox[i][1] - pBox[i][0] - 2) + "px;top:" + (pPack.rows[i] * 27 + 3) + 'px" title="' + esc(p.name + " · " + rangeTxt(p)) + '">' + esc(p.name) + "</div>").join("") + "</div>" : "";
-  const head = '<div class="ghead">' + bands + '<div class="glabel' + (P ? " small muted" : "") + '" style="background:var(--surface)">' + (P ? "Milestone and owner" : "Task") + '</div><div class="gdays">' +
+  const head = '<div class="ghead">' + bands + '<div class="glabel small muted" style="background:var(--surface)">Milestone and owner</div><div class="gdays">' +
     (fit ? cells.map(c => '<div class="gday" style="width:' + c.n * cw + 'px">' + cellTxt(c) + "</div>") : days.map((d, i) => '<div class="gday' + (d === TODAY ? " today" : "") + (i > 0 && pd(d).getDay() === 1 ? " wk" : "") + '">' + WD[pd(d).getDay()].slice(0, cw < 40 ? 1 : 3) + "<br>" + (pd(d).getDate() === 1 || i === 0 ? MON[pd(d).getMonth()] + " " : "") + pd(d).getDate() + "</div>")).join("") + "</div></div>";
   const barBox = t => { const wd = workdays(t.start, t.end); if (!wd.length) return null; const a = idx(wd[0]), b = idx(wd[wd.length - 1]); return [a * cw + gap, Math.max(fit ? 5 : cw - 6, (b - a + 1) * cw - 2 * gap)]; };
   const phCache = {}, phList = id => phCache[id] || (phCache[id] = phasesOf(id));
@@ -2153,20 +2240,11 @@ function vGantt() {
     const sc = PTOKEN[t.owner] ? "var(--p-" + PTOKEN[t.owner] + ")" : "var(--p-none)";
     const critC = S.crit ? (crit.ids.has(t.id) ? " crit" : " dim") : "";
     const glyph = t.status === "Waiting on Arron" ? "⏸ " : t.status === "Working on it" ? "▶ " : "";
-    return '<div role="button" tabindex="0" data-bar="' + t.id + '" class="gbar ' + fill + " stripe" + (W < 26 ? " tiny" : "") + critC + (sub ? " gsub" : "") + (st === "done" ? " done" : "") + (st === "late" ? " late" : "") + (st === "hold" ? " hold" : "") + (oos ? " oos" : "") + (S.linkFrom === t.id ? " linksrc" : "") + '" style="left:' + L + "px;width:" + W + "px;--sc:" + sc + (ph ? ";--phc:" + phaseVar(ph) : "") + '"' + (P ? "" : ' title="' + esc(t.item + " · " + t.owner + " · " + rangeTxt(t)) + '"') + ' aria-label="' + esc(t.item) + ", " + esc(t.owner) + ", " + (t.client ? esc(t.client) + ", " : "") + esc(t.prio || "Medium") + " priority, " + fmt(t.start) + " to " + fmt(t.end) + (S.crit && crit.ids.has(t.id) ? ", on the critical path" : "") + (oos ? ". Out of sequence with " + esc(oos.item) : "") + (S.gEdit ? ". Drag to move, arrow keys to shift a day." : ". Open to see details.") + '">' +
+    return '<div role="button" tabindex="0" data-bar="' + t.id + '" class="gbar ' + fill + " stripe" + (W < 26 ? " tiny" : "") + critC + (sub ? " gsub" : "") + (st === "done" ? " done" : "") + (st === "late" ? " late" : "") + (st === "hold" ? " hold" : "") + (oos ? " oos" : "") + (S.linkFrom === t.id ? " linksrc" : "") + '" style="left:' + L + "px;width:" + W + "px;--sc:" + sc + (ph ? ";--phc:" + phaseVar(ph) : "") + '" aria-label="' + esc(t.item) + ", " + esc(t.owner) + ", " + (t.client ? esc(t.client) + ", " : "") + esc(t.prio || "Medium") + " priority, " + fmt(t.start) + " to " + fmt(t.end) + (S.crit && crit.ids.has(t.id) ? ", on the critical path" : "") + (oos ? ". Out of sequence with " + esc(oos.item) : "") + (S.gEdit ? ". Drag to move, arrow keys to shift a day." : ". Open to see details.") + '">' +
       '<span class="gt">' + (oos ? "⚠ " : "") + glyph + esc(t.item) + '</span><span class="rz" data-rz="' + t.id + '" aria-hidden="true"></span></div>' +
       '<button type="button" class="gdot' + (S.linkFrom === t.id ? " on" : "") + '" data-link="' + t.id + '" style="left:' + (L + W + 2) + 'px" aria-label="Link ' + esc(t.item) + ' to the task that comes after it" title="Drag onto the task that comes next, or onto a milestone diamond. Or tap here, then tap it."></button>';
   };
   const ghosts = t => pendingFor(t.id).map(rq => { const pt = rq.patches.find(x => x.path === "tasks/" + t.id); if (!pt || !pt.fields || !pt.fields.start) return ""; const g = Object.assign({}, t, pt.fields), gb = barBox(g); return gb ? '<div class="gghost" style="left:' + gb[0] + "px;width:" + gb[1] + 'px" title="Proposed: ' + esc(rangeTxt(g)) + ', waiting for approval"></div>' : ""; }).join("");
-  const row = (t, depth) => {
-    const ks = byOrder(kids(t.id)).filter(k => visible.includes(k)), open = !S.collapsed["t:" + t.id];
-    let h = '<div class="grow"><div class="glabel" style="padding-left:' + (10 + depth * 16) + 'px">' +
-      (ks.length ? '<button class="caret" type="button" data-coll="t:' + t.id + '" aria-expanded="' + open + '" aria-label="' + (open ? "Hide" : "Show") + ' subtasks">' + (open ? "▾" : "▸") + "</button>" : '<span class="ind"></span>') +
-      '<span class="prpip pr-' + esc(t.prio || "Medium") + '" title="' + esc(t.prio || "Medium") + ' priority" aria-hidden="true"></span><span class="ginit b-' + cls(t.owner) + '" title="' + esc(t.owner) + '">' + esc(initials(t.owner)) + '</span><button type="button" data-task="' + t.id + '" title="' + esc(t.item) + '">' + esc(t.item) + (ks.length ? ' <span class="muted num small">' + ks.filter(isDone).length + "/" + ks.length + "</span>" : "") + "</button></div>" +
-      '<div class="gtrack" style="width:' + width + 'px">' + (t.start ? bar(t, !!t.parent) : "") + ghosts(t) + "</div></div>";
-    if (ks.length && open) ks.forEach(k => { h += row(k, depth + 1); });
-    return h;
-  };
   let rows = "", unscheduled = [];
   const xOf = d => idx(d) * cw + cw / 2;
   const dia = (m, cl) => {
@@ -2175,76 +2253,42 @@ function vGantt() {
       pend.map(pt => '<div class="gdia ghostd" style="left:' + xOf(pt.fields.date) + 'px" title="Proposed deadline ' + fmt(pt.fields.date) + ', waiting for approval"></div>').join("");
   };
   const slipBar = (m, i) => m.date && i.fc && i.fc > m.date ? '<div class="gslip" style="left:' + xOf(m.date) + "px;width:" + Math.max(4, (idx(i.fc) + 0.5) * cw - xOf(m.date)) + 'px" title="' + i.slip + ' workdays past the deadline"></div>' : "";
-  const fcBar = m => {
-    const i = msInfo(m); if (!i.first || !i.fc) return "";
-    const a = idx(i.first), b = idx(i.fc);
-    return '<div class="gfc" style="left:' + (a * cw + 3) + "px;width:" + Math.max(6, (b - a + 1) * cw - 6) + 'px"></div>' + slipBar(m, i);
+  /* one lane per main milestone; a milestone of another project shows too when this project's tasks feed it */
+  const laneOf = t => (mainOf(msFor(t)) || {}).id || "", lanes = mains().filter(m => pIds.has(m.id) || visible.some(t => laneOf(t) === m.id));
+  const lane = (id, label, marks2, list) => {
+    const dated = list.filter(t => t.start && barBox(t)).sort((a, b) => a.start.localeCompare(b.start) || (a.order || 0) - (b.order || 0));
+    list.filter(t => !t.start && !isDone(t)).forEach(t => unscheduled.push(t));
+    const items = marks2.map(k => ({ box: [xOf(k.m.date) - 11, xOf(k.m.date) + 11], h: k.h })).sort((a, b) => a.box[0] - b.box[0]);
+    const mk = packRows(items.map(x => x.box)), rowsHTML = []; items.forEach((x, i) => { rowsHTML[mk.rows[i]] = (rowsHTML[mk.rows[i]] || "") + x.h; });
+    /* bars go around the markers, so a diamond never hides the bar that ends on it */
+    const taken = []; items.forEach((x, i) => { (taken[mk.rows[i]] = taken[mk.rows[i]] || []).push(x.box); });
+    dated.forEach(t => { const b = barBox(t), box = [b[0] - 1, b[0] + b[1] + (S.gEdit ? 16 : 2)]; let r = 0; while ((taken[r] || []).some(o => o[0] < box[1] && o[1] > box[0])) r++; (taken[r] = taken[r] || []).push(box); rowsHTML[r] = (rowsHTML[r] || "") + bar(t, !!t.parent) + ghosts(t); });
+    return '<div class="grow glane" data-lane="' + esc(id) + '"><div class="glabel">' + label + '</div><div class="gtrack" style="width:' + width + "px;height:" + Math.max(46, rowsHTML.length * 30 + 6) + 'px">' + rowsHTML.map((h, i) => '<div class="glrow" style="top:' + (i * 30 + 2) + 'px">' + (h || "") + "</div>").join("") + "</div></div>";
   };
-  const msRow = (m, depth) => {
-    const i = msInfo(m), k = "m:" + m.id, open = !S.collapsed[k];
-    return '<div class="grow msrow' + (depth ? " msub" : "") + '"><div class="glabel" style="padding-left:' + (10 + depth * 16) + 'px"><button class="caret" type="button" data-coll="' + k + '" aria-expanded="' + open + '" aria-label="' + (open ? "Hide" : "Show") + ' activities">' + (open ? "▾" : "▸") + '</button><button type="button" data-ms="' + m.id + '" title="' + esc(m.title) + '"><span class="msic mst-' + i.status + '">' + (depth ? "◇" : "◆") + "</span> " + esc(m.title) + ' <span class="muted num small">' + fmt(m.date) + "</span></button></div>" +
-      '<div class="gtrack" style="width:' + width + 'px">' + fcBar(m) + dia(m, depth ? "sub" : "") + "</div></div>";
-  };
-  const taskRows = (list, depth) => {
-    const top = list.filter(t => !t.parent || !list.some(x => x.id === t.parent)).sort((a, b) => (a.start || "9").localeCompare(b.start || "9") || (a.order || 0) - (b.order || 0));
-    let h = ""; top.forEach(t => { if (!t.start) { if (!isDone(t)) unscheduled.push(t); return; } h += row(t, depth); }); return h;
-  };
-  if (P) {
-    /* one lane per main milestone; a milestone of another project shows too when this project's tasks feed it */
-    const laneOf = t => (mainOf(msFor(t)) || {}).id || "", lanes = mains().filter(m => pIds.has(m.id) || visible.some(t => laneOf(t) === m.id));
-    const lane = (id, label, marks2, list) => {
-      const dated = list.filter(t => t.start && barBox(t)).sort((a, b) => a.start.localeCompare(b.start) || (a.order || 0) - (b.order || 0));
-      list.filter(t => !t.start && !isDone(t)).forEach(t => unscheduled.push(t));
-      const items = marks2.map(k => ({ box: [xOf(k.m.date) - 11, xOf(k.m.date) + 11], h: k.h })).sort((a, b) => a.box[0] - b.box[0]);
-      const mk = packRows(items.map(x => x.box)), rowsHTML = []; items.forEach((x, i) => { rowsHTML[mk.rows[i]] = (rowsHTML[mk.rows[i]] || "") + x.h; });
-      /* bars go around the markers, so a diamond never hides the bar that ends on it */
-      const taken = []; items.forEach((x, i) => { (taken[mk.rows[i]] = taken[mk.rows[i]] || []).push(x.box); });
-      dated.forEach(t => { const b = barBox(t), box = [b[0] - 1, b[0] + b[1] + (S.gEdit ? 16 : 2)]; let r = 0; while ((taken[r] || []).some(o => o[0] < box[1] && o[1] > box[0])) r++; (taken[r] = taken[r] || []).push(box); rowsHTML[r] = (rowsHTML[r] || "") + bar(t, !!t.parent) + ghosts(t); });
-      return '<div class="grow glane" data-lane="' + esc(id) + '"><div class="glabel">' + label + '</div><div class="gtrack" style="width:' + width + "px;height:" + Math.max(46, rowsHTML.length * 30 + 6) + 'px">' + rowsHTML.map((h, i) => '<div class="glrow" style="top:' + (i * 30 + 2) + 'px">' + (h || "") + "</div>").join("") + "</div></div>";
-    };
-    lanes.forEach(m => {
-      const i = msInfo(m), g = isGate(m), own = pIds.has(m.id);
-      const marks2 = (m.date ? [{ m, h: slipBar(m, i) + dia(m, g ? "gate" : "") }] : []).concat(subsOf(m.id).filter(x => x.date).map(x => ({ m: x, h: dia(x, "sub gring") })));
-      rows += lane(m.id, '<button type="button" data-ms="' + m.id + '" title="' + esc(m.title) + '"><span class="msic mst-' + i.status + '">◆</span> ' + esc(m.title) + '</button><span class="small muted">' + esc(m.owner || "No owner") + " · " + fmt(m.date) + (g ? " · Gate" : "") + (own ? "" : " · " + esc(clientName(m.client))) + "</span>", marks2, visible.filter(t => laneOf(t) === m.id && (own || projOf(t) === P)));
-    });
-    const loose = visible.filter(t => !laneOf(t));
-    if (loose.length) rows += lane("none", '<b>No milestone</b><span class="small muted">' + loose.length + " task" + (loose.length === 1 ? "" : "s") + "</span>", [], loose);
-  } else {
-    mains().forEach(m => {
-      rows += msRow(m, 0);
-      if (S.collapsed["m:" + m.id]) return;
-      subsOf(m.id).forEach(sm => { rows += msRow(sm, 1); if (!S.collapsed["m:" + sm.id]) rows += taskRows(visible.filter(t => t.ms === sm.id), 2); });
-      rows += taskRows(visible.filter(t => t.ms === m.id), 1);
-    });
-    /* tasks without a milestone start folded away, unless there are no milestones at all */
-    const loose = visible.filter(t => !msOf(t.ms)), none = !mss().length, lopen = none ? !S.collapsed["m:none"] : S.collapsed["m:none"] === false;
-    if (loose.length) {
-      rows += '<div class="grow grp"><div class="glabel"><button class="gtoggle" type="button" data-coll="m:none"' + (none ? "" : ' data-collinv="1"') + ' aria-expanded="' + lopen + '">' + (lopen ? "▾ " : "▸ ") + 'Not in a milestone <span class="num" style="text-transform:none;letter-spacing:0">' + loose.length + '</span></button></div><div class="gtrack" style="width:' + width + 'px;height:30px"></div></div>';
-      if (lopen) rows += taskRows(loose, 0);
-    }
-  }
-  const launches = P ? [] : Object.values(S.dates).filter(d => d.cat === "launch" && days.includes(d.start));
+  lanes.forEach(m => {
+    const i = msInfo(m), g = isGate(m), own = pIds.has(m.id);
+    const marks2 = (m.date ? [{ m, h: slipBar(m, i) + dia(m, g ? "gate" : "") }] : []).concat(subsOf(m.id).filter(x => x.date).map(x => ({ m: x, h: dia(x, "sub gring") })));
+    rows += lane(m.id, '<button type="button" data-ms="' + m.id + '" title="' + esc(m.title) + '"><span class="msic mst-' + i.status + '">◆</span> ' + esc(m.title) + '</button><span class="small muted">' + esc(m.owner || "No owner") + " · " + fmt(m.date) + (g ? " · Gate" : "") + (own ? "" : " · " + esc(clientName(m.client))) + "</span>", marks2, visible.filter(t => laneOf(t) === m.id && (own || projOf(t) === P)));
+  });
+  const loose = visible.filter(t => !laneOf(t));
+  if (loose.length) rows += lane("none", '<b>No milestone</b><span class="small muted">' + loose.length + " task" + (loose.length === 1 ? "" : "s") + "</span>", [], loose);
   /* week or month lines and gate lines go under the bars */
   const under = (fit ? cells.slice(1).map(c => '<div class="gcell" style="left:calc(var(--lw) + ' + c.i * cw + 'px)"></div>').join("") : "") +
     pMains.filter(m => isGate(m) && m.date).map(m => '<div class="ggate mst-' + msInfo(m).status + '" data-gate="' + m.id + '" style="left:calc(var(--lw) + ' + xOf(m.date) + 'px)"></div>').join("");
-  const marks = (ti >= 0 ? '<div class="gline" style="left:calc(var(--lw) + ' + (ti * cw + cw / 2) + 'px)"></div>' : "") +
-    launches.map(m => '<div class="gms" style="left:calc(var(--lw) + ' + (days.indexOf(m.start) * cw + cw / 2) + 'px)"><span>◆ ' + esc(m.short || m.title) + (m.status === "tbc" ? "?" : "") + "</span></div>").join("");
+  const marks = (ti >= 0 ? '<div class="gline" style="left:calc(var(--lw) + ' + (ti * cw + cw / 2) + 'px)"></div>' : "");
   const extra = '<button class="btn sm' + (S.gEdit ? " pri" : "") + '" type="button" data-gedit aria-pressed="' + !!S.gEdit + '">' + (S.gEdit ? "Done editing" : "Edit timeline") + "</button>" +
     '<button class="btn sm' + (S.crit ? " pri" : "") + '" type="button" data-crit aria-pressed="' + S.crit + '">Critical path</button>' +
-    (phases.length ? "" : '<div class="seg" role="group" aria-label="Zoom">' + [[30, "S"], [46, "M"], [70, "L"]].map(([w, n]) => '<button type="button" data-zoom="' + w + '" aria-pressed="' + (S.dayW === w) + '">' + n + "</button>").join("") + "</div>") +
-    (P ? "" : '<button class="btn sm" type="button" data-collall="1">Collapse all</button><button class="btn sm" type="button" data-collall="0">Expand all</button>') +
+    (phases.length ? "" : '<div class="seg" role="group" aria-label="Zoom">' + [[30, "S"], [46, "M"], [70, "L"]].map(([w, n]) => '<button type="button" data-zoom="' + w + '" aria-pressed="' + (dayW === w) + '">' + n + "</button>").join("") + "</div>") +
     '<details class="showmenu" data-showmenu' + (S.showOpen ? " open" : "") + '><summary class="btn sm">Show ▾</summary><div class="panel showpop"><label class="tg"><input type="checkbox" id="fHide"' + (S.f.hideDone ? " checked" : "") + '> Hide done</label><label class="tg"><input type="checkbox" id="fHeld"' + (hideHeld() ? " checked" : "") + "> Hide on hold (" + tasks().filter(t => inView(t) && paused(t)).length + ")</label></div></details>";
   const pzoom = phases.length ? '<div class="pzoom" role="group" aria-label="Zoom">' + [{ id: "all", name: "Whole plan" }].concat(phases).map(p => '<button class="btn sm" type="button" data-pzoom="' + esc(p.id) + '" aria-pressed="' + ((zoomed ? zoomed.id : "all") === p.id) + '">' + esc(p.name) + "</button>").join("") + "</div>" : "";
-  return (P ? projHead(P, phases) : "") + pzoom + filterBar({ noClient: true, extra }) +
-    '<div class="legend" style="margin-bottom:10px">' + (P ? '<span><i class="lgdia"></i>Milestone</span><span><i class="lgdia" style="background:var(--accent);width:11px!important;height:11px!important"></i>Gate (Arron approves)</span><span><i style="width:10px;height:10px;border-radius:50%;border:2.5px solid var(--ok)"></i>Checkpoint</span><span class="muted">Bars take their phase colour, or the project\'s outside a phase. Left edge = person</span>'
-      : clients().filter(c => visible.some(t => projOf(t) === c.id)).map(c => '<span><i class="bcl ' + ckey(c.id) + '"></i>' + esc(c.id) + "</span>").join("") + '<span class="muted">Bars in a project phase take the phase\'s colour. Left edge = person</span>') +
+  return projHead(P, phases) + pzoom + filterBar({ noClient: true, extra }) +
+    '<div class="legend" style="margin-bottom:10px"><span><i class="lgdia"></i>Milestone</span><span><i class="lgdia" style="background:var(--accent);width:11px!important;height:11px!important"></i>Gate (Arron approves)</span><span><i style="width:10px;height:10px;border-radius:50%;border:2.5px solid var(--ok)"></i>Checkpoint</span><span class="muted">Bars take their phase colour, or the project\'s outside a phase. Left edge = person</span>' +
     '<button class="tlink small" type="button" data-colors>Edit colours</button>' +
-    (P ? "" : '<span><i class="prpip pr-High" style="width:4px"></i>Priority (by each name)</span>') + '<span>▶ Working on it · ⏸ Waiting on Arron</span>' +
-    (S.crit ? '<span><i style="background:none;box-shadow:0 0 0 2px var(--crit)"></i>Critical path</span>' : "") + '<span><i style="background:var(--accent);width:2px"></i>Today</span>' + (P ? "" : '<span><i style="border-left:2px dashed var(--bad);width:0"></i>Launch date</span>') + '<span><i style="box-shadow:0 0 0 2px var(--bad);background:none"></i>Overdue</span><span><i class="lgdot"></i>Drag the dot to link the next task</span><span><i style="border-top:2px dashed var(--bad);height:0;border-radius:0"></i>Out of sequence</span>' + (mss().length ? (P ? "" : '<span><i class="lgdia"></i>Milestone (drop a dot on it to link)</span>') + '<span><i style="background:var(--bad);opacity:.35"></i>Past the deadline</span>' : "") + "</div>" +
+    '<span>▶ Working on it · ⏸ Waiting on Arron</span>' +
+    (S.crit ? '<span><i style="background:none;box-shadow:0 0 0 2px var(--crit)"></i>Critical path</span>' : "") + '<span><i style="background:var(--accent);width:2px"></i>Today</span><span><i style="box-shadow:0 0 0 2px var(--bad);background:none"></i>Overdue</span><span><i class="lgdot"></i>Drag the dot to link the next task</span><span><i style="border-top:2px dashed var(--bad);height:0;border-radius:0"></i>Out of sequence</span>' + (mss().length ? '<span><i style="background:var(--bad);opacity:.35"></i>Past the deadline</span>' : "") + "</div>" +
     (S.crit ? '<div class="panel critbar"><b>Critical path</b> <span class="small muted">The chain of linked tasks that decides when each ' + (mains().some(m => m.status !== "done") ? "milestone" : "project") + " finishes. A day lost on any of these moves the finish by a day. Everything else is faded.</span>" +
       (crit.ends.length ? '<ul class="critlist">' + crit.ends.map(e => "<li><b>" + esc(e.label) + "</b>: " + e.chain.length + " task" + (e.chain.length === 1 ? "" : "s") + " in the chain, finishing " + fmt(e.fc) + (e.due ? (e.slip ? ' <span class="pill st-late">' + e.slip + " workday" + (e.slip > 1 ? "s" : "") + " late</span>" : e.slack ? ' <span class="pill mst-ok">' + e.slack + " workday" + (e.slack > 1 ? "s" : "") + " to spare</span>" : ' <span class="pill st-wait">No spare days</span>') : "") +
         (e.chain.length < 2 ? ' <span class="small muted">Link the tasks that lead into "' + esc(e.t.item) + '" to see the full chain.</span>' : "") + "</li>").join("") + "</ul>" : '<p class="small muted" style="margin:4px 0 0">Nothing open with dates yet.</p>') + "</div>" : "") +
-    (!P && !mss().length ? '<div class="panel notice" style="margin-bottom:10px">No milestones yet. Add a main milestone with <b>+ Milestone</b>, then sub-milestones, then link the activities that deliver them.</div>' : "") +
     (oosVis.length ? '<div class="panel notice oosbar" role="status"><b>⚠ ' + oosVis.length + " task" + (oosVis.length === 1 ? " starts" : "s start") + " before the task " + (oosVis.length === 1 ? "it depends" : "they depend") + ' on finishes.</b><ul>' + oosVis.map(x => { const af = addWork(x.p.end, 1); return '<li><button class="tlink" type="button" data-task="' + x.t.id + '">' + esc(x.t.item) + "</button> starts " + fmt(x.t.start) + ', but "' + esc(x.p.item) + '" ends ' + fmt(x.p.end) + '. <button class="btn sm" type="button" data-moveday="' + x.t.id + '" data-day="' + af + '">Start it ' + fmt(af) + "</button></li>"; }).join("") + "</ul></div>" : "") +
     (S.gEdit ? '<div class="small muted" style="margin:0 0 8px">Editing: drag a bar to move it, drag its right edge to change its length, or drag the dot at the end of a bar onto the next task to link them (or tap the dot, then tap the next task).</div>' : "") +
     (S.linkFrom && task(S.linkFrom) ? '<div class="panel notice linkbar" role="status">Linking from <b>' + esc(task(S.linkFrom).item) + '</b>. Now tap the task that can only start after it, or the milestone it delivers. <button class="btn sm" type="button" data-linkcancel>Cancel</button></div>' : "") +
@@ -3592,6 +3636,7 @@ function render() {
   /* keep the reader where they are: page scroll and every inner scroller (lists, tables, board) survive a redraw */
   const sameView = S.lastView === S.view, pageY = window.scrollY, pageX = window.scrollX;
   const inner = sameView ? Array.from(el.querySelectorAll(INNER_SCROLL)).map(x => [x.scrollTop, x.scrollLeft]) : [];
+  const ovReset = S.gReset || !sameView || !el.querySelector("[data-ovscroll]");
   el.innerHTML = S.view === "today" ? vToday() : S.view === "schedule" ? vSchedule() : S.view === "load" ? vLoad() : S.view === "board" ? vBoard() : S.view === "list" ? vList() : S.view === "messages" ? vMessages() : S.view === "flags" ? vFlags(lastFlagPref) : S.view === "ideas" ? vIdeas() : S.view === "hours" ? vHours() : S.view === "approvals" ? vApprovals() : S.view === "feedback" ? vFeedback() : S.view === "dash" ? vDash() : S.view === "reports" ? vReports() : vBackup();
   Object.keys(draftVals).forEach(k => { const x = document.getElementById(k); if (x && !x.value) x.value = draftVals[k]; });
   const g = document.getElementById("gscroll");
@@ -3604,6 +3649,7 @@ function render() {
     el.querySelectorAll(INNER_SCROLL).forEach((x, i) => { if (inner[i] && x.id !== "gscroll" && x.id !== "chatlist") { x.scrollTop = inner[i][0]; x.scrollLeft = inner[i][1]; } });
     if (window.scrollY !== pageY || window.scrollX !== pageX) window.scrollTo(pageX, pageY);
   }
+  if (ovReset) ovScrollToday();
   S.lastView = S.view;
   drawLinks();
   if (focusId) { const f = document.getElementById(focusId); if (f && f !== document.activeElement) { f.focus({ preventScroll: true }); try { if (selStart != null) f.setSelectionRange(selStart, selStart); } catch (e) {} } }
@@ -3712,8 +3758,14 @@ document.addEventListener("click", e => {
   if ((x = q("[data-qpcancel]"))) { const sel = document.getElementById("tClient"); if (sel) sel.value = sel.dataset.prev || ""; const box = document.getElementById("qpBox"); if (box) box.remove(); return; }
   if ((x = q("[data-pickcolor]"))) { const [k, n, c] = x.dataset.pickcolor.split("|"); pickColor(k, n, c); return; }
   if (S.showOpen && !q("[data-showmenu]")) { S.showOpen = false; const d = document.querySelector("[data-showmenu]"); if (d) d.open = false; }
-  if ((x = q("[data-sproj]"))) { S.sproj = x.dataset.sproj; S.pzoom = "all"; S.linkFrom = null; S.gReset = true; saveLocal(); render(); return; }
-  if ((x = q("[data-pzoom]"))) { S.pzoom = x.dataset.pzoom; S.gReset = true; render(); return; }
+  if ((x = q("[data-sproj]"))) { S.sproj = x.dataset.sproj; S.linkFrom = null; S.gReset = true; saveLocal(); render(); return; }
+  if ((x = q("[data-pzoom]"))) { S.pz[curProj()] = x.dataset.pzoom; S.gReset = true; saveLocal(); render(); return; }
+  if ((x = q("[data-oproj]"))) { S.sproj = x.dataset.oproj; S.linkFrom = null; S.gReset = true; saveLocal(); render(); window.scrollTo({ top: 0 }); return; }
+  if ((x = q("[data-kdate]"))) { showTip(x); return; } /* a tap shows the name too */
+  if ((x = q("[data-ozoom]"))) { const v = x.dataset.ozoom; S.oz = v === "now" ? null : { y: ovRange().y, q: +v }; S.gReset = true; render(); return; }
+  if ((x = q("[data-oyear]"))) { S.oz = { y: ovRange().y + +x.dataset.oyear, q: S.oz ? S.oz.q : 0 }; S.gReset = true; render(); return; }
+  if ((x = q("[data-wk]"))) { S.wk = S.wk === x.dataset.wk ? "" : x.dataset.wk; render(); const p = document.getElementById("wkPanel"); if (p) p.scrollIntoView({ block: "nearest" }); return; }
+  if ((x = q("[data-wkclose]"))) { const b = document.querySelector('[data-wk="' + S.wk + '"]'), id = b && b.id; S.wk = ""; render(); if (id) document.getElementById(id).focus({ preventScroll: true }); return; }
   if ((x = q("[data-pjplanopen]"))) { const id = x.dataset.pjplanopen; openProjects("", x.getAttribute("aria-expanded") === "true" ? "" : id); return; }
   if ((x = q("[data-phadd]"))) { const l = x.closest(".pjx").querySelector("[data-phlist]"), last = l.lastElementChild, used = [...l.children].map(r => r.dataset.color), le = last && last.querySelector('[data-ph="end"]').value; l.insertAdjacentHTML("beforeend", phaseRow({ id: uid("ph"), name: "", color: (PALETTE.find(p => !used.includes(p.k)) || PALETTE[0]).k, start: le ? addWork(le, 1) : "", end: "" })); l.lastElementChild.querySelector('[data-ph="name"]').focus(); return; }
   if ((x = q("[data-phdel]"))) { x.closest(".phrow").remove(); return; }
@@ -3785,9 +3837,7 @@ document.addEventListener("click", e => {
   if ((x = q("[data-tagp]"))) { const ta = document.getElementById(x.dataset.for); if (ta) { const tag = "@" + (x.dataset.tagp === "Florencia" ? "Flor" : x.dataset.tagp) + " "; ta.value = (ta.value && !/\s$/.test(ta.value) ? ta.value + " " : ta.value) + tag; ta.focus(); } return; }
   if ((x = q("[data-sched]"))) { S.sched = x.dataset.sched; saveLocal(); render(); return; }
   if ((x = q("[data-gedit]"))) { S.gEdit = !S.gEdit; S.linkFrom = null; render(); return; }
-  if ((x = q("[data-zoom]"))) { S.dayW = +x.dataset.zoom; saveLocal(); S.lastView = null; render(); return; }
-  if ((x = q("[data-coll]"))) { const k = x.dataset.coll; if (x.dataset.collinv) S.collapsed[k] = S.collapsed[k] === false; else S.collapsed[k] = !S.collapsed[k]; saveLocal(); render(); return; }
-  if ((x = q("[data-collall]"))) { const on = x.dataset.collall === "1"; mss().forEach(m => { S.collapsed["m:" + m.id] = on; }); S.collapsed["m:none"] = on; saveLocal(); render(); return; }
+  if ((x = q("[data-zoom]"))) { S.dayW = +x.dataset.zoom; S.pz[curProj()] = S.dayW; saveLocal(); S.lastView = null; render(); return; }
   if ((x = q("[data-fclear]"))) { S.f = Object.assign(S.f, { owner: "All", client: "All", group: "All", q: "", prio: "All" }); saveLocal(); render(); return; }
   if ((x = q("[data-calnav]"))) { const n = +x.dataset.calnav; if (!n) { const d = pd(REAL_TODAY); S.cal = { y: d.getFullYear(), m: d.getMonth() }; S.calSel = REAL_TODAY; } else { const d = new Date(S.cal.y, S.cal.m + n, 1); S.cal = { y: d.getFullYear(), m: d.getMonth() }; S.calSel = null; } render(); return; }
   if ((x = q("[data-calcat]"))) { const k = x.dataset.calcat; S.calHidden[k] = !S.calHidden[k]; render(); return; }

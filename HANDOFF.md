@@ -112,8 +112,8 @@ Five Supabase auth users: arron@, lucia@, florencia@, luciana@, joanna@ (all eec
 - Tests: `node tests/reports-sync.test.mjs` (Clarity, price, first entry), `node tests/browser/report-changes.test.js [repo folder] [screenshots folder]` (both cards, markers, permissions, phone).
 
 ## Schedule by project (Dec 22, 2026, block 1 of the new Schedule view)
-- Timeline: one button per project (not archived, with open tasks or open milestones), ordered by priority then name, plus **Overall** first. The choice is remembered per device (`sproj` in localStorage). Overall is the earlier timeline with every project, grouped by milestone.
-- Project view (same `vGantt()` engine): header (end date, next open gate with countdown, milestones on track), phase bands, one lane per main milestone in date order with its owner, then "No milestone". Gates are solid diamonds with a vertical line, other main milestones keep the outlined diamond, sub-milestones ("checkpoints") are rings. Zoom is "Whole plan" or one phase, fitted to the screen; a project with no phases keeps S/M/L. Hover or keyboard focus on a bar shows a summary.
+- Timeline: one button per project (not archived, with open tasks or open milestones), ordered by priority then name, plus **Overall** first. The choice is remembered per device (`sproj` in localStorage). Overall is described in the next section.
+- Project view (same `vGantt()` engine): header (end date, next open gate with countdown, milestones on track), phase bands, one lane per main milestone in date order with its owner, then "No milestone". Gates are solid diamonds with a vertical line, other main milestones keep the outlined diamond, sub-milestones ("checkpoints") are rings. Zoom is "Whole plan" or one phase, fitted to the screen; a project with no phases keeps S/M/L. See the next section for the zoom it opens on. Hover or keyboard focus on a bar shows a summary.
 - Data, all optional, no database change. A missing field means the earlier behaviour:
   - `meta/clients` list items: `prio` ("High" | "Medium" | "Low") and `phases: [{ id, name, color, start, end }]`. `color` is a `PALETTE` key; `applyColors()` publishes each as `--pal-<key>` for light and dark. Anything that writes this list must copy each item whole (`Object.assign({}, c)`), or these fields are lost.
   - `milestones`: `gate: true`, main milestones only (`isGate()`). Turned off is stored as `false`.
@@ -121,8 +121,17 @@ Five Supabase auth users: arron@, lucia@, florencia@, luciana@, joanna@ (all eec
 - "On track" counts milestones that are on track, have all work done, or are done. One with no activities is not counted as on track.
 - Bars take the colour of the phase they share the most days with, else the project colour; the left edge is the person.
 - Removed: Names S/M/L, the Person/Project/Priority colour switch, By group, and the Project filter on the Timeline (the buttons replace it). Old saved `lw`, `colorBy` and `gby` values are ignored. Hide done and Hide on hold are in the "Show" menu, on by default.
-- Known limit: Overall still shows at most 70 workdays (`dayRange`), so later work bunches up at its right edge. The project view shows the whole plan.
 - Test: `node tests/browser/schedule-projects.test.js [screenshots folder]`.
+
+## Schedule, Overall (Dec 30, 2026, block 2)
+- `vOverall()` replaces the old all-projects timeline; `vGantt()` is now only the project view. No database change.
+- Zoom (`S.oz`, `ovRange()`): "This quarter and next" (default), or Whole year / Q1 to Q4 of the year between the arrows. From October to December that year is already the next one, where the plan continues; the left arrow goes back. Not remembered after a reload.
+- Projects (`ovProjects`): same list and order as the buttons (`schedProjects()`). Bars are the phases; with no phases, one bar from the first to the last task or milestone date (done tasks included), in the project colour. Diamonds are gates only. On-hold projects are grey with a tag, here and on their button. A row opens the project.
+- Key date lines (Florencia, Dec 30): every doc in `dates` (all Calendar types, team meetings included) that starts in the dates shown gets a line across the rows, in its Calendar colour, dashed while "to confirm". Same-day dates share one line. The name shows on hover, focus or tap (`dateTip`). The type filters on the Calendar do not apply here.
+- Weekly load (`ovLoad`): order in `LOAD_ORDER`. Hours come from `loadMap()`, so they match Team load: `loadDays(t)` is the shared rule (done, on hold, parents and undated work add nothing; hours are spread over the workdays left from today on; overdue work counts today). Past weeks therefore show a dash. Capacity = `people/<name>.cap` × 5, also in the current week. Over 100% red with "over", 80 to 100% green, no cap grey with "set usual hours". Arron and Jo (`NO_CAP`) have no daily cap: plain hours with "no cap", no colour, even if a `cap` is saved. A cell opens that week's tasks (`S.wk`).
+- Project view: opens on the current phase, else the next, else Whole plan (`pzoomOf`). The last zoom picked is kept per project in localStorage (`pz`: phase id, "all", or the S/M/L day width) and wins from then on.
+- Gone with the old Overall: the timeline of every project at once with its filters, collapse/expand, and critical path across projects. Tasks with **no project** are no longer on any timeline; they are in All tasks, Board, Team load and Weekly load (fine with Florencia, Dec 30).
+- Test: `node tests/browser/schedule-overall.test.js [screenshots folder]`.
 
 ## Notifications (Dec 24, 2026, block 1: rules, summary, links and preview; nothing is sent by it)
 - Rules live in `notify-core.js` (repo root, plain JS, no page and no network): `window.NotifyCore` in index.html, `import core from "../../notify-core.js"` in a Netlify function.

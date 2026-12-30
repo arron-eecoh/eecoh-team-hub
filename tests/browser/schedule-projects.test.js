@@ -63,9 +63,14 @@ const srv = http.createServer((req, res) => {
   const btns = await pg.locator("[data-sproj]").evaluateAll(l => l.map(x => x.dataset.sproj));
   ok(btns.join() === ",BOOK2,SWEAT,MKT", "buttons: Overall, then High, Medium, Low; archived and finished projects hidden (" + btns.join() + ")");
   ok(await pg.locator('[data-sproj=""]').getAttribute("aria-pressed") === "true", "Overall is on by default");
-  await pg.click('[data-coll="m:none"]'); await pg.waitForTimeout(150);
-  ok(await n(pg, '[data-bar="t1"]') && await n(pg, '[data-bar="w1"]') && await n(pg, '[data-bar="k1"]'), "Overall shows all projects, even with an old Project filter saved");
+  ok(await n(pg, "#gscroll, [data-bar], #fq") === 0 && await n(pg, ".ovrow[data-oproj]") === 3, "Overall is the projects and weekly load page (see schedule-overall.test.js), even with an old Project filter saved");
   ok(await n(pg, "[data-lw], [data-colorby], [data-gby]") === 0, "Names S/M/L, Person/Project/Priority and By group are gone; old saved values don't break anything");
+  await shot(pg, "desktop-overall");
+
+  /* the Show menu, in a project */
+  await pick(pg, "BOOK2");
+  ok(await pg.locator('[data-pzoom="q1"]').getAttribute("aria-pressed") === "true", "before the plan starts, the project opens on its first phase");
+  await pg.click('[data-pzoom="all"]'); await pg.waitForTimeout(150);
   ok(await n(pg, '[data-bar="t14"], [data-bar="t15"]') === 0, "done and on-hold tasks are hidden by default");
   await pg.click("[data-showmenu] summary"); await pg.waitForTimeout(100);
   ok(await pg.isChecked("#fHide") && await pg.isChecked("#fHeld"), "the Show menu has Hide done and Hide on hold, both on");
@@ -73,9 +78,6 @@ const srv = http.createServer((req, res) => {
   ok(await n(pg, '[data-bar="t14"]') === 1 && await pg.isVisible("#fHeld"), "turning off Hide done shows done tasks and the menu stays open");
   await pg.check("#fHide"); await pg.mouse.click(5, 500); await pg.waitForTimeout(150);
   ok(!(await pg.isVisible("#fHide")), "clicking elsewhere closes the Show menu");
-  await pg.click('[data-collall="1"]'); await pg.waitForTimeout(100); ok(await n(pg, "[data-bar]") === 0, "Collapse all folds every milestone");
-  await pg.click('[data-collall="0"]'); await pg.waitForTimeout(150); ok(await n(pg, "[data-bar]") > 10, "Expand all opens them");
-  await shot(pg, "desktop-overall");
 
   /* 2. Book 2 */
   await pick(pg, "BOOK2");
@@ -176,7 +178,7 @@ const srv = http.createServer((req, res) => {
   await pick(pg, "SWEAT"); ok(await n(pg, "[data-zoom]") === 3 && await n(pg, "[data-pzoom], [data-phase]") === 0 && await n(pg, '[data-lane="o1"] [data-bar="w1"]') === 1, "a project with no phases gets the S/M/L zoom");
   await pg.click('.projhead [data-hold="SWEAT"]'); await pg.waitForTimeout(250);
   ok(await n(pg, '[data-bar="w1"]') === 1 && /On hold/.test(await pg.locator(".projhead").innerText()), "a project on hold still shows its own plan, marked On hold");
-  await pick(pg, ""); ok(await n(pg, '[data-bar="w1"]') === 0, "and stays hidden in Overall"); await pick(pg, "SWEAT"); await pg.click('.projhead [data-hold="SWEAT"]'); await pg.waitForTimeout(250);
+  await pick(pg, ""); ok(await n(pg, '.ovrow.held[data-oproj="SWEAT"]') === 1, "and is greyed in Overall"); await pick(pg, "SWEAT"); await pg.click('.projhead [data-hold="SWEAT"]'); await pg.waitForTimeout(250);
   await pg.reload(); await pg.waitForFunction(() => typeof S !== "undefined" && S.loaded.tasks); await pg.waitForTimeout(500); await schedule(pg);
   ok(await pg.locator('[data-sproj="SWEAT"]').getAttribute("aria-pressed") === "true", "the chosen project is remembered after a reload");
   for (const [v, re] of [["today", /./], ["list", /All tasks/], ["board", /Board/], ["load", /./]]) { await pg.evaluate(x => go(x), v); await pg.waitForTimeout(120); ok(re.test(await pg.locator("#view").innerText()), v + " still renders"); }
@@ -199,7 +201,7 @@ const srv = http.createServer((req, res) => {
   noErr(pg, "Luciana"); await pg.context().close();
 
   /* 10. dark mode */
-  pg = await open("arron", { viewport: { width: 1400, height: 1000 }, colorScheme: "dark" }); await schedule(pg); await pick(pg, "BOOK2");
+  pg = await open("arron", { viewport: { width: 1400, height: 1000 }, colorScheme: "dark" }); await schedule(pg); await shot(pg, "desktop-overall-dark"); await pick(pg, "BOOK2"); await pg.click('[data-pzoom="all"]'); await pg.waitForTimeout(150);
   ok(await pg.evaluate(() => getComputedStyle(document.querySelector('[data-phase="q2"]')).backgroundColor === "rgb(143, 203, 114)"), "phases use the palette's dark colours in dark mode"); await shot(pg, "desktop-book2-dark");
   noErr(pg, "Arron, dark"); await pg.context().close();
 
@@ -211,7 +213,7 @@ const srv = http.createServer((req, res) => {
     ok(!r.side && !r.small.length && !r.font.length, what + ": no sideways page scroll, buttons 34px+, fields 16px+ " + JSON.stringify(r));
   };
   await phone("phone, Overall");
-  await pick(pg, "BOOK2"); await phone("phone, Book 2"); await shot(pg, "phone-book2");
+  await pick(pg, "BOOK2"); await pg.click('[data-pzoom="all"]'); await pg.waitForTimeout(150); await phone("phone, Book 2"); await shot(pg, "phone-book2");
   await pg.locator("#gscroll").scrollIntoViewIfNeeded(); await shot(pg, "phone-book2-chart");
   ok(await pg.evaluate(() => { const g = document.getElementById("gscroll"); g.scrollLeft = 200; return g.scrollWidth > g.clientWidth + 50 && g.scrollLeft === 200 && g.getBoundingClientRect().right <= innerWidth; }), "phone: the timeline scrolls inside its box");
   await pg.click('[data-pzoom="q2"]'); await pg.waitForTimeout(150); await phone("phone, zoomed to a phase");

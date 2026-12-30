@@ -9,8 +9,8 @@ const task = (item, o) => Object.assign({ item, owner: "Lucia", status: "Not sta
 const now = () => new Date().toISOString();
 const ROWS = [
   { col: "meta", id: "clients", data: { list: [{ id: "TWWS", name: "The Warmth We Share" }, { id: "OLD", name: "Old project", archived: true }, { id: "ADMIN", name: "Admin" }] } },
-  { col: "tasks", id: "a", data: task("A very long task name that used to be cut off in the timeline so nobody could read it", { start: day(0), end: day(4), owner: "Arron" }) },
-  { col: "tasks", id: "b", data: task("Second step", { start: day(1), end: day(1), dep: "a", owner: "Arron" }) },
+  { col: "tasks", id: "a", data: task("A very long task name that used to be cut off in the timeline so nobody could read it", { client: "TWWS", start: day(0), end: day(4), owner: "Arron" }) },
+  { col: "tasks", id: "b", data: task("Second step", { client: "TWWS", start: day(1), end: day(1), dep: "a", owner: "Arron" }) },
   { col: "tasks", id: "old", data: task("Task on an archived project", { client: "OLD" }) },
   { col: "requests", id: "r1", data: { title: "Reassigned Second step", from: "Arron", at: now(), level: "lucia", status: "pending", reviewers: ["Lucia", "Jo"], votes: {}, closesAt: day(2),
       lines: ['"Second step": Arron → Florencia'], patches: [{ path: "tasks/b", fields: { owner: "Florencia" }, prev: { owner: "Arron" }, item: "Second step" }] } }
@@ -90,7 +90,7 @@ const srv = http.createServer((req, res) => {
   ok(await pg.evaluate(() => task("b").owner === "Florencia" && S.requests.r1.status === "approved"), "Apply now reassigns the task and closes the request");
 
   /* 6. Schedule: view mode by default, Edit timeline to drag, long names, out-of-sequence fixes */
-  await pg.evaluate(() => { S.sched = "gantt"; go("schedule"); }); await pg.waitForTimeout(300);
+  await pg.evaluate(() => { S.sched = "gantt"; S.sproj = "TWWS"; go("schedule"); }); await pg.waitForTimeout(300);
   ok(await pg.evaluate(() => !!document.querySelector(".gantt.view")) && /Edit timeline/.test(await text(pg)), "the timeline opens in view mode with an Edit timeline button");
   const bar = pg.locator('[data-bar="a"]'), bb = await bar.boundingBox(), startA = await pg.evaluate(() => task("a").start);
   await pg.mouse.move(bb.x + 20, bb.y + 10); await pg.mouse.down(); await pg.mouse.move(bb.x + 200, bb.y + 10, { steps: 6 }); await pg.mouse.up(); await pg.waitForTimeout(300);
@@ -102,10 +102,10 @@ const srv = http.createServer((req, res) => {
   await pg.mouse.move(bb2.x + 20, bb2.y + 10); await pg.mouse.down(); await pg.mouse.move(bb2.x + 20 + 46 * 2, bb2.y + 10, { steps: 6 }); await pg.mouse.up(); await pg.waitForTimeout(400);
   if (await pg.locator('[data-fol="same"]').count()) { await pg.click('[data-fol="same"]'); await pg.waitForTimeout(400); }
   ok(await pg.evaluate(s => task("a").start !== s, startA), "in edit mode dragging moves it");
-  ok(await pg.evaluate(() => getComputedStyle(document.querySelector(".gantt")).getPropertyValue("--lw").trim() === "360px"), "task names get a wider column by default");
+  ok(await pg.evaluate(() => getComputedStyle(document.querySelector(".gantt")).getPropertyValue("--lw").trim() === "230px"), "the names column has its fixed width");
   ok(await pg.locator("[data-lw]").count() === 0, "the Names S/M/L buttons are gone (fixed width)");
-  ok(await pg.evaluate(() => { const el = document.querySelector('.glabel [data-task="a"]'); return el && getComputedStyle(el).whiteSpace !== "nowrap"; }), "long names wrap onto two lines instead of being cut");
-  ok(await pg.evaluate(() => /A very long task name/.test(document.querySelector('[data-bar="a"]').title)), "hovering a bar shows its full name");
+  ok(await pg.evaluate(() => { const el = document.querySelector(".glabel"); return el && !!document.querySelector('[data-lane="none"] [data-bar="a"]'); }), "a task with no milestone sits in the No milestone lane");
+  await pg.hover('[data-bar="a"]'); await pg.waitForTimeout(100); ok(/so nobody could read it/.test(await pg.locator("#gtip").innerText()), "hovering a bar shows its full name"); await pg.mouse.move(5, 5);
   await pg.evaluate(() => saveTask("b", { start: task("a").start, end: task("a").start }, "make it out of sequence")); await pg.waitForTimeout(300);
   let t = await text(pg);
   ok(/1 task starts before the task it depends on finishes/.test(t), "the timeline lists tasks that are out of sequence");
@@ -116,7 +116,7 @@ const srv = http.createServer((req, res) => {
 
   /* 7. phone: name column stays narrow */
   pg = await open("lucia@eecoh.ca", { width: 390, height: 844 });
-  await pg.evaluate(() => { S.sched = "gantt"; go("schedule"); }); await pg.waitForTimeout(300);
+  await pg.evaluate(() => { S.sched = "gantt"; S.sproj = "TWWS"; go("schedule"); }); await pg.waitForTimeout(300);
   ok(await pg.evaluate(() => getComputedStyle(document.querySelector(".gantt")).getPropertyValue("--lw").trim() === "160px"), "on a phone the name column stays 160px");
   ok(await pg.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "no sideways page scroll on a phone");
   ok(pg.errs.length === 0, "no page errors (phone)" + (pg.errs.length ? ": " + pg.errs[0] : ""));
