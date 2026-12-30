@@ -11,7 +11,10 @@ const INDIE = [ph("i1", "Offer", "teal", "2027-03-01", "2027-04-16"), ph("i2", "
 const ms = (id, title, date, client, o) => ({ col: "milestones", id, data: Object.assign({ title, date, owner: "Arron", parent: "", client, note: "", status: "open" }, o) });
 const tk = (id, item, owner, start, end, hrs, o) => ({ col: "tasks", id, data: Object.assign({ item, owner, start, end, hrs, ms: "", dep: "", status: "Not started", prio: "Medium", notes: "", group: "Book", project: "", client: "BOOK2", parent: "", order: 1 }, o) });
 const person = (id, c) => ({ col: "people", id, data: { cap: c } });
+const kd = (id, title, cat, start, o) => ({ col: "dates", id, data: Object.assign({ title, short: title.slice(0, 10), cat, start, end: "", status: "ok", note: "" }, o) });
 const ROWS = [
+  kd("d1", "Course launch", "launch", "2027-03-10"), kd("d2", "Spring sale", "phase", "2027-05-03", { end: "2027-05-07", status: "tbc" }), kd("d3", "Mother's Day", "holiday", "2027-05-09"),
+  kd("d4", "Freight cut-off", "ship", "2027-05-03", { status: "tbc" }), kd("d5", "Black Friday", "holiday", "2027-11-26"),
   { col: "meta", id: "clients", data: { list: [{ id: "IGP", name: "Indie Grow", prio: "Low", phases: INDIE }, { id: "BOOK2", name: "Book 2", prio: "Medium", phases: BOOK2 }, { id: "SWEAT", name: "Sweat Equity", prio: "High" }, { id: "IDLE", name: "Nothing open", prio: "High" }, { id: "OLD", name: "Archived", archived: true }] } },
   { col: "meta", id: "projects", data: { hold: ["IGP"] } },
   person("Florencia", 6), person("Luciana", 6), person("Lucia", 5), person("Arron", 4), person("Jo", 3),
@@ -70,9 +73,22 @@ const srv = http.createServer((req, res) => {
   ok(/On hold/.test(await pg.locator('[data-sproj="IGP"]').innerText()) && !/On hold/.test(await pg.locator('[data-sproj="BOOK2"]').innerText()), "its button has the tag too");
   await shot(pg, "overall-desktop", true);
 
+  /* key dates */
+  ok((await attrs(pg, ".ovdate", "kdate")).join() === "d1,d4 d2,d3", "one line per key date in range, of any type; two on the same day share it");
+  const kl = await pg.evaluate(() => { const r = s => document.querySelector(s).getBoundingClientRect(), T = r(".ovhead .ovtrack"), P = r(".ovp"), d = r('[data-kdate="d1"]'), rows = [...document.querySelectorAll(".ovrow")].pop().getBoundingClientRect(); return { at: (d.left + d.width / 2 - T.left) / T.width * 181, full: d.top <= P.top + 1 && d.bottom >= rows.bottom - 2 }; });
+  ok(near(kl.at, 68.5) && kl.full, "the line sits on its date and crosses every project row " + JSON.stringify(kl));
+  const lineAt = async id => { const r = await pg.locator('[data-kdate="' + id + '"]').boundingBox(); return [r.x + r.width / 2, r.y + r.height - 6]; };
+  await pg.mouse.move(...await lineAt("d1")); await pg.waitForTimeout(100);
+  ok(/Course launch\s+Mar 10 · Launch and offers/.test(await pg.locator("#gtip").innerText()), "hovering it shows the name"); await shot(pg, "overall-desktop-keydate");
+  await pg.mouse.move(5, 5); await pg.waitForTimeout(100); ok(await n(pg, "#gtip") === 0, "which goes away after");
+  await pg.focus('[data-kdate="d1"]'); await pg.keyboard.press("Tab"); await pg.waitForTimeout(100); const kt = await pg.locator("#gtip").innerText();
+  ok(/Freight cut-off/.test(kt) && /Spring sale\s+May 3 to May 7/.test(kt) && /to confirm/.test(kt) && await n(pg, ".ovdate.tbc") === 1, "keyboard focus shows both names of a shared day (" + kt.replace(/\n+/g, " | ") + ")");
+  await pg.evaluate(() => document.activeElement.blur()); await pg.mouse.click(5, 500);
+
   /* 2. zoom */
   await click(pg, '[data-ozoom="0"]');
   ok(await range(pg) === "Jan 1, 2027 to Dec 31, 2027" && (await attrs(pg, '.ovrow[data-oproj="BOOK2"] [data-ophase]', "ophase")).length === 4 && (await attrs(pg, "[data-ogate]", "ogate")).join() === "g1,g2,g3,h1,h3", "Whole year shows every phase, and the gates of that year");
+  ok(await n(pg, '[data-kdate="d5"]') === 1, "and the key dates of that year");
   ok(await n(pg, ".wload tr:first-child th[scope=col]") === 53, "with one cell per week");
   await shot(pg, "overall-desktop-year");
   await click(pg, '[data-ozoom="3"]'); ok(await range(pg) === "Jul 1, 2027 to Sep 30, 2027" && await pressed(pg) === "Q3" && await n(pg, ".ovp .gline") === 0 && /Ended Mar 19/.test(await pg.locator('.ovrow[data-oproj="SWEAT"]').innerText()), "Q3: its own dates, no today line, and a note where a project has nothing");
@@ -85,11 +101,15 @@ const srv = http.createServer((req, res) => {
   c = await cell(pg, "Luciana", "2027-02-22"); ok(c === "12 / 30 h []", "the other 3 workdays fall in the next week, the weekend gets none (" + c + ")");
   ok(await cell(pg, "Lucia", "2027-02-15") === "22 / 25 h [c1]" && await cell(pg, "Lucia", "2027-02-22") === "25 / 25 h [c1]", "80 to 100% is light green, 100% is not over");
   ok(await cell(pg, "Florencia", "2027-02-08") === "5 / 30 h []", "overdue work counts in the current week");
-  ok(await cell(pg, "Arron", "2027-02-15") === "10 / 20 h []" && await cell(pg, "Jo", "2027-02-15") === "9 / 15 h []", "Arron and Jo too");
+  ok(await cell(pg, "Arron", "2027-02-15") === "10 h no cap []" && await cell(pg, "Jo", "2027-02-15") === "9 h no cap []", "Arron and Jo: plain hours with no cap and no colour, even with a cap saved");
+  await pg.evaluate(() => window.__remoteEdit("tasks", "jo", Object.assign({}, task("jo"), { hrs: 90 }))); await pg.waitForTimeout(300);
+  ok(await cell(pg, "Jo", "2027-02-15") === "90 h no cap []", "and never red, however many hours");
+  await pg.evaluate(() => window.__remoteEdit("people", "Arron", { cap: "" })); await pg.waitForTimeout(300);
+  ok(await cell(pg, "Arron", "2027-02-15") === "10 h no cap []" && !/set usual hours/.test(await pg.locator(".wload").innerText()), "nor asked to set usual hours");
   ok(await pg.evaluate(() => { const w = ["2027-02-10", "2027-02-11", "2027-02-12", "2027-02-15", "2027-02-16", "2027-02-17", "2027-02-18", "2027-02-19"], m = loadMap(w); return Math.abs(w.slice(3).reduce((s, d) => s + m.Luciana[d], 0) - 34) < 1e-9; }), "same numbers as Team load");
   ok(await cell(pg, "Luciana", "2027-02-01") === "none", "past weeks have no numbers to click");
-  await pg.evaluate(() => window.__remoteEdit("people", "Jo", { cap: "" })); await pg.waitForTimeout(300);
-  c = await cell(pg, "Jo", "2027-02-15"); ok(c === "9 h set usual hours [c0]", "no usual hours: grey, with the hint (" + c + ")");
+  await pg.evaluate(() => window.__remoteEdit("people", "Florencia", { cap: "" })); await pg.waitForTimeout(300);
+  c = await cell(pg, "Florencia", "2027-02-08"); ok(c === "5 h set usual hours [c0]", "no usual hours: grey, with the hint (" + c + ")");
 
   /* 4. the week's tasks */
   await click(pg, "#wk-Luciana-2027-02-15");
@@ -101,7 +121,8 @@ const srv = http.createServer((req, res) => {
   await pg.click('[data-wktask="two"] a'); await pg.waitForTimeout(300);
   ok(await pg.evaluate(() => S.drawer === "two" && S.view === "schedule"), "which opens the task over the same view"); await pg.evaluate(() => closeDrawer()); await pg.waitForTimeout(100);
   await click(pg, "[data-wkclose]"); ok(await n(pg, "#wkPanel") === 0 && await pg.evaluate(() => document.activeElement.id === "wk-Luciana-2027-02-15"), "Close puts the panel away and goes back to the cell");
-  await click(pg, "#wk-Jo-2027-02-15"); ok(/9 h planned/.test(await pg.locator("#wkPanel").innerText()) && !/h over/.test(await pg.locator("#wkPanel").innerText()) && await n(pg, '#wkPanel [data-view="load"]') === 1, "with no usual hours the panel points to Team load");
+  await click(pg, "#wk-Jo-2027-02-15"); ok(/90 h planned\. No daily cap/.test(await pg.locator("#wkPanel").innerText()) && !/h over/.test(await pg.locator("#wkPanel").innerText()) && (await attrs(pg, "[data-wktask]", "wktask")).join() === "jo", "Jo's week still lists the tasks");
+  await click(pg, "#wk-Florencia-2027-02-08"); ok(/5 h planned/.test(await pg.locator("#wkPanel").innerText()) && !/h over/.test(await pg.locator("#wkPanel").innerText()) && await n(pg, '#wkPanel [data-view="load"]') === 1, "with no usual hours the panel points to Team load");
 
   /* 5. a row opens the project, on the current phase */
   await click(pg, '.ovrow[data-oproj="BOOK2"] .ovtrack');
@@ -128,6 +149,8 @@ const srv = http.createServer((req, res) => {
   pg = await open("florencia", NOW, devices["iPhone 13"]);
   const fit = async what => { const r = await pg.evaluate(() => ({ page: document.documentElement.scrollWidth <= innerWidth + 1, small: [...document.querySelectorAll("#view .btn, .sprojs button, [data-wk]")].filter(e => e.getClientRects().length && e.getBoundingClientRect().height < 34).map(e => e.textContent) })); ok(r.page && !r.small.length, what + ": no page overflow, buttons 34px+ " + JSON.stringify(r)); };
   await fit("phone, Overall"); await shot(pg, "overall-phone", true);
+  await pg.locator('[data-kdate="d1"]').scrollIntoViewIfNeeded(); await pg.tap('[data-kdate="d1"]'); await pg.waitForTimeout(150);
+  ok(/Course launch/.test(await pg.locator("#gtip").innerText()) && await pg.evaluate(() => { const r = document.getElementById("gtip").getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && !curProj(); }), "phone: tapping a line shows its name"); await shot(pg, "overall-phone-keydate"); await pg.evaluate(() => { document.activeElement.blur(); hideTip(); });
   ok(await pg.evaluate(() => [...document.querySelectorAll("[data-ovscroll]")].every(g => { const nm = g.querySelector(".ovrow[data-oproj] .ovname, tr:nth-child(2) th.p"), x = nm.getBoundingClientRect().left, was = g.scrollLeft; g.scrollLeft = 200; const good = g.scrollWidth > g.clientWidth + 100 && g.scrollLeft === 200 && Math.abs(nm.getBoundingClientRect().left - x) < 2 && g.getBoundingClientRect().right <= innerWidth; g.scrollLeft = was; return good; })), "phone: both charts scroll inside their box and the names stay in place");
   ok(await pg.evaluate(() => { const g = document.querySelector(".wload").parentElement, t = document.querySelector("th.now").getBoundingClientRect(); return t.left >= document.querySelector(".wload th.p").getBoundingClientRect().right - 1 && t.right <= g.getBoundingClientRect().right + 1; }), "phone: it starts at this week");
   await pg.locator("#wk-Luciana-2027-02-15").scrollIntoViewIfNeeded(); const sx = await pg.evaluate(() => document.querySelector(".wload").parentElement.scrollLeft);
