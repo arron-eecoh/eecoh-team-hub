@@ -144,7 +144,10 @@ main { max-width: 1240px; margin: 0 auto; padding-left: max(16px, env(safe-area-
 .pill.st-hold { background: var(--surface2); color: var(--muted); border: 1px dashed var(--line); }
 .gbar.late { box-shadow: 0 0 0 2px var(--bad); }
 .b-Florencia { background: var(--p-flo); } .b-Lucia { background: var(--p-lucia); } .b-Luciana { background: var(--p-luciana); } .b-Arron { background: var(--p-arron); } .b-Toassign { background: var(--p-none); }
-.gline { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--accent); z-index: 1; pointer-events: none; }
+.gline { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; background: var(--bad); z-index: 1; pointer-events: none; }
+.todaylb { position: absolute; transform: translateX(-50%); padding: 0 5px; border-radius: 4px; background: var(--bad); color: var(--surface); font: 600 10.5px/15px var(--body); white-space: nowrap; pointer-events: none; }
+.ghead .todaylb { bottom: -8px; z-index: 2; } /* half over the first lane, so the dates stay readable */
+.ovp .gline { top: 22px; } .ovp .gline .todaylb { top: 0; left: 50%; }
 .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); align-items: center; }
 .legend i { display: inline-block; width: 12px; height: 8px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
 
@@ -586,15 +589,15 @@ a.ulink { color: var(--accent); text-decoration: underline; overflow-wrap: anywh
 .ovname button { background: none; border: 0; padding: 0; font-weight: 600; text-align: left; overflow-wrap: anywhere; }
 .ovtrack { position: relative; min-height: 44px; overflow: hidden; }
 .ovmonth { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--line); font: 11px/1.2 var(--mono); color: var(--muted); padding: 8px 0 7px 5px; white-space: nowrap; overflow: hidden; pointer-events: none; }
-.ovhead .ovtrack { min-height: 30px; }
+.ovhead .ovtrack { min-height: 48px; } /* months, then the Today label, then the key date dots */
 .ovbar { position: absolute; height: 24px; border-radius: 6px; padding: 0 8px 0 16px; font: 600 12px/24px var(--body); color: var(--on-accent); background: var(--phc, var(--cc, var(--p-none))); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ovtrack .gdia.gate { box-shadow: 0 0 0 2px var(--surface); }
 .ovdates { position: absolute; left: var(--lw); right: 0; top: 0; bottom: 0; z-index: 1; pointer-events: none; }
 .ovdate { position: absolute; top: 0; bottom: 0; transform: translateX(-50%); padding: 0; border: 0; background: none; pointer-events: auto; cursor: help; }
-.ovdate::before { content: ""; position: absolute; top: 24px; bottom: 0; left: calc(50% - 1px); border-left: 2px solid var(--c, var(--muted)); opacity: .8; }
+.ovdate::before { content: ""; position: absolute; top: 44px; bottom: 0; left: calc(50% - 1px); border-left: 2px solid var(--c, var(--muted)); opacity: .8; }
 .ovdate.tbc::before { border-left-style: dashed; }
-.ovdate::after { content: ""; position: absolute; top: 20px; left: calc(50% - 4px); width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--muted)); }
-.ovdate.done { opacity: .5; }
+.ovdate::after { content: ""; position: absolute; top: 39px; left: calc(50% - 4px); width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--muted)); }
+.ovdate.done { opacity: .5; } .ovdate.past { opacity: .35; } .ovdate.past:hover, .ovdate.past:focus { opacity: 1; }
 .ovdate:hover::before, .ovdate:focus::before { border-left-width: 4px; left: calc(50% - 2px); opacity: 1; }
 .ovnone { position: absolute; left: 10px; top: 13px; }
 .ovrow.held .ovname button { color: var(--muted); }
@@ -2118,7 +2121,7 @@ function showTip(bar) {
   const x = document.createElement("div"); x.id = "gtip"; x.className = "gtip"; x.setAttribute("role", "tooltip"); x.innerHTML = kd ? dateTip(bar.dataset.kdate) : mk ? markTip(bar.dataset.chg) : barTip(bar.dataset.bar); document.body.appendChild(x); bar.setAttribute("aria-describedby", "gtip");
   const r = bar.getBoundingClientRect(), w = x.offsetWidth, h = x.offsetHeight;
   x.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + "px"; x.style.top = (r.bottom + 8 + h > innerHeight ? Math.max(8, r.top - h - 8) : r.bottom + 8) + "px";
-  if (kd) { x.style.left = (r.right + 6 + w > innerWidth - 8 ? Math.max(8, r.left - w - 6) : r.right + 6) + "px"; x.style.top = Math.max(8, Math.min(innerHeight - h - 8, r.top + 34)) + "px"; } /* the line is tall: the name goes beside its top */
+  if (kd) { x.style.left = (r.right + 6 + w > innerWidth - 8 ? Math.max(8, r.left - w - 6) : r.right + 6) + "px"; x.style.top = Math.max(8, Math.min(innerHeight - h - 8, r.top + 52)) + "px"; } /* the line is tall: the name goes beside its top */
 }
 const dateTip = ids => ids.split(" ").map(id => S.dates[id]).filter(Boolean).map(e => "<b>" + esc(e.title) + "</b>" + esc(rangeTxt(e)) + " · " + esc(CATS[e.cat] || e.cat) + (e.status === "tbc" ? " · to confirm" : "")).join("");
 document.addEventListener("pointerover", e => { if (e.pointerType === "touch") return; const b = e.target.closest && e.target.closest("#gscroll [data-bar], .rmark, .ovdate"); if (b) { if (b.getAttribute("aria-describedby") !== "gtip") showTip(b); } else if (document.getElementById("gtip") && !(document.activeElement && document.activeElement.matches('[aria-describedby="gtip"]'))) hideTip(); });
@@ -2128,26 +2131,29 @@ document.addEventListener("scroll", () => { const b = document.querySelector('[a
 /* --- schedule: Overall. Projects on one timeline, then planned hours per person and week --- */
 const NO_CAP = ["Arron", "Jo"]; /* no daily cap (Florencia, Dec 30): plain hours, never over or "set usual hours", even if a cap is saved */
 const LOAD_ORDER = ["Florencia", "Luciana", "Lucia", "Arron", "Jo"];
-/* the dates shown. S.oz is { y, q } (q 0 = whole year); null = the current quarter and the next.
+/* the dates shown. S.oz is { y, q } (q 0 = whole year); null = "Now": from the Monday two weeks back to three months ahead.
    y is the year the zoom buttons belong to: in October to December that is already the next one, where the plan continues */
 function ovRange() {
   const t = pd(REAL_TODAY), cq = Math.floor(t.getMonth() / 3), z = S.oz, y = z ? z.y : cq === 3 ? t.getFullYear() + 1 : t.getFullYear();
-  const a = z ? new Date(y, z.q ? (z.q - 1) * 3 : 0, 1) : new Date(t.getFullYear(), cq * 3, 1);
-  return { y, from: iso(a), to: iso(new Date(a.getFullYear(), a.getMonth() + (!z ? 6 : z.q ? 3 : 12), 0)) };
+  if (!z) { const m = t.getMonth() + 3, last = new Date(t.getFullYear(), m + 1, 0).getDate(); return { y, from: mondayOf(plusDays(REAL_TODAY, -14)), to: iso(new Date(t.getFullYear(), m, Math.min(t.getDate(), last))) }; } /* Nov 30 ends on the last day of February */
+  const a = new Date(y, z.q ? (z.q - 1) * 3 : 0, 1);
+  return { y, from: iso(a), to: iso(new Date(y, a.getMonth() + (z.q ? 3 : 12), 0)) };
 }
 const plusDays = (s, n) => { const d = pd(s); d.setDate(d.getDate() + n); return iso(d); };
 const hrsTxt = h => String(Math.round(h * 10) / 10);
 function vOverall() {
   const R = ovRange(), z = S.oz, btn = (v, name, on) => '<button class="btn sm" type="button" data-ozoom="' + v + '" aria-pressed="' + on + '">' + name + "</button>";
-  return '<div class="ozoom" role="group" aria-label="Zoom">' + btn("now", "This quarter and next", !z) +
+  return '<div class="ozoom" role="group" aria-label="Zoom">' + btn("now", "Now", !z) +
     '<span class="oyear"><button class="btn sm ghost" type="button" data-oyear="-1" aria-label="Previous year">‹</button><b class="num">' + R.y + '</b><button class="btn sm ghost" type="button" data-oyear="1" aria-label="Next year">›</button></span>' +
     btn(0, "Whole year", !!z && !z.q) + [1, 2, 3, 4].map(q => btn(q, "Q" + q, !!z && z.q === q)).join("") +
     '<span class="small muted" data-orange>' + fmt(R.from) + ", " + R.from.slice(0, 4) + " to " + fmt(R.to) + ", " + R.to.slice(0, 4) + "</span></div>" + ovProjects(R) + ovLoad(R);
 }
 function ovProjects(R) {
   const day = (a, b) => Math.round((pd(b) - pd(a)) / 864e5), total = day(R.from, R.to) + 1, pct = n => Math.round(n / total * 1e5) / 1e3;
-  const months = []; for (let d = pd(R.from); iso(d) <= R.to; d.setMonth(d.getMonth() + 1)) months.push(new Date(d));
-  const grid = txt => months.map((d, i) => '<div class="ovmonth" style="left:' + pct(day(R.from, iso(d))) + "%;width:" + pct(new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()) + '%">' + (txt ? MON[d.getMonth()] + (!i || !d.getMonth() ? " " + d.getFullYear() : "") : "") + "</div>").join("");
+  /* the range can start or end inside a month; a sliver of a month gets no name, and the first wide one carries the year */
+  const months = []; for (let d = pd(R.from); iso(d) <= R.to; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) { const e = iso(new Date(d.getFullYear(), d.getMonth() + 1, 0)), n = day(iso(d), e < R.to ? e : R.to) + 1; months.push({ d, n, wide: n / total >= .08 }); }
+  const yearAt = months.findIndex(x => x.wide);
+  const grid = txt => months.map(({ d, n, wide }, i) => '<div class="ovmonth" style="left:' + pct(day(R.from, iso(d))) + "%;width:" + pct(n) + '%">' + (txt && n / total >= .05 ? MON[d.getMonth()] + (i === yearAt || (wide && !d.getMonth()) ? " " + d.getFullYear() : "") : "") + "</div>").join("");
   const list = schedProjects(), rows = list.map(c => {
     const phases = phasesOf(c.id), ms = projMains(c.id), held = isHeld(c.id);
     let bars = phases.map(p => ({ id: p.id, name: p.name, start: p.start, end: p.end, css: "--phc:" + phaseVar(p), cl: "" }));
@@ -2169,12 +2175,12 @@ function ovProjects(R) {
   const kdays = Object.keys(byDay).sort(), kcats = Object.keys(CATS).filter(k => kdays.some(d => byDay[d].some(e => e.cat === k)));
   const lines = kdays.map((d, i) => {
     const l = byDay[d].sort((a, b) => Object.keys(CATS).indexOf(a.cat) - Object.keys(CATS).indexOf(b.cat)), gap = Math.min(i ? day(kdays[i - 1], d) : 99, kdays[i + 1] ? day(d, kdays[i + 1]) : 99);
-    return '<button type="button" class="ovdate c-' + esc(l[0].cat) + (l.every(e => e.status === "tbc") ? " tbc" : "") + (l.every(e => e.status === "done") ? " done" : "") + '" data-kdate="' + esc(l.map(e => e.id).join(" ")) + '" style="left:' + pct(day(R.from, d) + .5) + "%;width:min(13px, " + pct(gap) + '%)" aria-label="' + esc("Key date: " + l.map(e => e.title + ", " + rangeTxt(e) + (e.status === "tbc" ? ", to confirm" : "")).join("; ")) + '"></button>';
+    return '<button type="button" class="ovdate c-' + esc(l[0].cat) + (l.every(e => e.status === "tbc") ? " tbc" : "") + (l.every(e => e.status === "done") ? " done" : "") + (d < REAL_TODAY ? " past" : "") + '" data-kdate="' + esc(l.map(e => e.id).join(" ")) + '" style="left:' + pct(day(R.from, d) + .5) + "%;width:min(13px, " + pct(gap) + '%)" aria-label="' + esc("Key date: " + l.map(e => e.title + ", " + rangeTxt(e) + (e.status === "tbc" ? ", to confirm" : "")).join("; ")) + '"></button>';
   }).join("");
   const f = REAL_TODAY >= R.from && REAL_TODAY <= R.to ? (day(R.from, REAL_TODAY) + .5) / total : null;
   return '<div class="sec">Projects</div>' + (list.length ? '<div class="panel lwrap" data-ovscroll><div class="ovp"><div class="ovrow ovhead"><div class="ovname small muted">Project</div><div class="ovtrack">' + grid(true) + "</div></div>" + rows + '<div class="ovdates">' + lines + "</div>" +
-    (f == null ? "" : '<div class="gline" style="left:calc(var(--lw) + (100% - var(--lw)) * ' + f.toFixed(5) + ')"></div>') + "</div></div>" +
-    '<div class="legend" style="margin-top:8px"><span><i class="lgdia" style="background:var(--accent)"></i>Gate (Arron approves)</span><span><i style="background:var(--accent);width:2px"></i>Today</span><span>Bars are the project\'s phases. With no phases, one bar from its first date to its last</span>' + kcats.map(k => '<span class="c-' + k + '"><i style="background:var(--c);width:2px;height:12px"></i>' + CATS[k] + "</span>").join("") + (kcats.length ? "<span>Point at a line to see its name. Dashed: date to confirm</span>" : "") + '</div>' : '<div class="panel empty">No active projects.</div>');
+    (f == null ? "" : '<div class="gline" style="left:calc(var(--lw) + (100% - var(--lw)) * ' + f.toFixed(5) + ')"><span class="todaylb">Today</span></div>') + "</div></div>" +
+    '<div class="legend" style="margin-top:8px"><span><i class="lgdia" style="background:var(--accent)"></i>Gate (Arron approves)</span><span><i style="background:var(--bad);width:3px;height:12px"></i>Today</span><span>Bars are the project\'s phases. With no phases, one bar from its first date to its last</span>' + kcats.map(k => '<span class="c-' + k + '"><i style="background:var(--c);width:2px;height:12px"></i>' + CATS[k] + "</span>").join("") + (kcats.length ? "<span>Point at a line to see its name. Dashed: date to confirm. Faded: already past</span>" : "") + '</div>' : '<div class="panel empty">No active projects.</div>');
 }
 function ovLoad(R) {
   const weeks = []; for (let w = mondayOf(addWork(R.from, 0)); w <= R.to; w = plusDays(w, 7)) weeks.push(w);
@@ -2197,9 +2203,9 @@ function ovLoad(R) {
     '<div class="panel lwrap" data-ovscroll><table class="wload"><tr><th class="p">Week of</th>' + weeks.map(w => '<th scope="col"' + (w === now ? ' class="now" title="This week"' : "") + ">" + fmt(w) + "</th>").join("") + "</tr>" + rows + "</table></div>" +
     '<div class="legend" style="margin-top:8px"><span><i class="c3"></i>Over</span><span><i class="c1"></i>80 to 100%</span><span><i class="wk0"></i>No usual hours set, or a past week</span></div>' + panel;
 }
-/* bring today into view, just after the names that stay on the left */
+/* bring today into view, just after the names that stay on the left. "Now" starts two weeks back, so its projects stay at the start */
 function ovScrollToday() {
-  document.querySelectorAll("#view [data-ovscroll]").forEach(b => { const t = b.querySelector(".gline, th.now"), n = b.querySelector(".ovname, th.p"); b.scrollLeft = t ? Math.max(0, t.offsetLeft - n.offsetWidth - 24) : 0; });
+  document.querySelectorAll("#view [data-ovscroll]").forEach(b => { const t = b.querySelector(".gline, th.now"), n = b.querySelector(".ovname, th.p"); b.scrollLeft = t && (S.oz || !b.querySelector(".ovp")) ? Math.max(0, t.offsetLeft - n.offsetWidth - 24) : 0; });
 }
 /* the zoom a project opens on: the last one picked on this device, else the current phase, the next one, or the whole plan */
 function pzoomOf(pid, phases) {
@@ -2229,7 +2235,7 @@ function vGantt() {
   const pBox = phases.map(p => { const a = idx(p.start) * cw; return [a, Math.max(a + 6, (idxEnd(p.end) + 1) * cw)]; }), pPack = packRows(pBox);
   const bands = phases.length ? '<div class="glabel small muted">Phases</div><div class="gphases" style="width:' + width + "px;height:" + (pPack.n * 27 + 3) + 'px">' + phases.map((p, i) => '<div class="gphase" data-phase="' + esc(p.id) + '" style="--phc:' + phaseVar(p) + ";left:" + pBox[i][0] + "px;width:" + (pBox[i][1] - pBox[i][0] - 2) + "px;top:" + (pPack.rows[i] * 27 + 3) + 'px" title="' + esc(p.name + " · " + rangeTxt(p)) + '">' + esc(p.name) + "</div>").join("") + "</div>" : "";
   const head = '<div class="ghead">' + bands + '<div class="glabel small muted" style="background:var(--surface)">Milestone and owner</div><div class="gdays">' +
-    (fit ? cells.map(c => '<div class="gday" style="width:' + c.n * cw + 'px">' + cellTxt(c) + "</div>") : days.map((d, i) => '<div class="gday' + (d === TODAY ? " today" : "") + (i > 0 && pd(d).getDay() === 1 ? " wk" : "") + '">' + WD[pd(d).getDay()].slice(0, cw < 40 ? 1 : 3) + "<br>" + (pd(d).getDate() === 1 || i === 0 ? MON[pd(d).getMonth()] + " " : "") + pd(d).getDate() + "</div>")).join("") + "</div></div>";
+    (fit ? cells.map(c => '<div class="gday" style="width:' + c.n * cw + 'px">' + cellTxt(c) + "</div>") : days.map((d, i) => '<div class="gday' + (d === TODAY ? " today" : "") + (i > 0 && pd(d).getDay() === 1 ? " wk" : "") + '">' + WD[pd(d).getDay()].slice(0, cw < 40 ? 1 : 3) + "<br>" + (pd(d).getDate() === 1 || i === 0 ? MON[pd(d).getMonth()] + " " : "") + pd(d).getDate() + "</div>")).join("") + "</div>" + (ti >= 0 ? '<span class="todaylb" style="left:calc(var(--lw) + ' + (ti * cw + cw / 2) + 'px)">Today</span>' : "") + "</div>";
   const barBox = t => { const wd = workdays(t.start, t.end); if (!wd.length) return null; const a = idx(wd[0]), b = idx(wd[wd.length - 1]); return [a * cw + gap, Math.max(fit ? 5 : cw - 6, (b - a + 1) * cw - 2 * gap)]; };
   const phCache = {}, phList = id => phCache[id] || (phCache[id] = phasesOf(id));
   const bar = (t, sub) => {
@@ -2285,7 +2291,7 @@ function vGantt() {
     '<div class="legend" style="margin-bottom:10px"><span><i class="lgdia"></i>Milestone</span><span><i class="lgdia" style="background:var(--accent);width:11px!important;height:11px!important"></i>Gate (Arron approves)</span><span><i style="width:10px;height:10px;border-radius:50%;border:2.5px solid var(--ok)"></i>Checkpoint</span><span class="muted">Bars take their phase colour, or the project\'s outside a phase. Left edge = person</span>' +
     '<button class="tlink small" type="button" data-colors>Edit colours</button>' +
     '<span>▶ Working on it · ⏸ Waiting on Arron</span>' +
-    (S.crit ? '<span><i style="background:none;box-shadow:0 0 0 2px var(--crit)"></i>Critical path</span>' : "") + '<span><i style="background:var(--accent);width:2px"></i>Today</span><span><i style="box-shadow:0 0 0 2px var(--bad);background:none"></i>Overdue</span><span><i class="lgdot"></i>Drag the dot to link the next task</span><span><i style="border-top:2px dashed var(--bad);height:0;border-radius:0"></i>Out of sequence</span>' + (mss().length ? '<span><i style="background:var(--bad);opacity:.35"></i>Past the deadline</span>' : "") + "</div>" +
+    (S.crit ? '<span><i style="background:none;box-shadow:0 0 0 2px var(--crit)"></i>Critical path</span>' : "") + '<span><i style="background:var(--bad);width:3px;height:12px"></i>Today</span><span><i style="box-shadow:0 0 0 2px var(--bad);background:none"></i>Overdue</span><span><i class="lgdot"></i>Drag the dot to link the next task</span><span><i style="border-top:2px dashed var(--bad);height:0;border-radius:0"></i>Out of sequence</span>' + (mss().length ? '<span><i style="background:var(--bad);opacity:.35"></i>Past the deadline</span>' : "") + "</div>" +
     (S.crit ? '<div class="panel critbar"><b>Critical path</b> <span class="small muted">The chain of linked tasks that decides when each ' + (mains().some(m => m.status !== "done") ? "milestone" : "project") + " finishes. A day lost on any of these moves the finish by a day. Everything else is faded.</span>" +
       (crit.ends.length ? '<ul class="critlist">' + crit.ends.map(e => "<li><b>" + esc(e.label) + "</b>: " + e.chain.length + " task" + (e.chain.length === 1 ? "" : "s") + " in the chain, finishing " + fmt(e.fc) + (e.due ? (e.slip ? ' <span class="pill st-late">' + e.slip + " workday" + (e.slip > 1 ? "s" : "") + " late</span>" : e.slack ? ' <span class="pill mst-ok">' + e.slack + " workday" + (e.slack > 1 ? "s" : "") + " to spare</span>" : ' <span class="pill st-wait">No spare days</span>') : "") +
         (e.chain.length < 2 ? ' <span class="small muted">Link the tasks that lead into "' + esc(e.t.item) + '" to see the full chain.</span>' : "") + "</li>").join("") + "</ul>" : '<p class="small muted" style="margin:4px 0 0">Nothing open with dates yet.</p>') + "</div>" : "") +
