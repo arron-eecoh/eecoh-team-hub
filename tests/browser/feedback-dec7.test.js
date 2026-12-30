@@ -4,7 +4,7 @@ const { chromium } = require("playwright");
 const http = require("http"), fs = require("fs"), path = require("path");
 const ROOT = process.argv[2] || path.join(__dirname, "..", ".."), FAKE = path.join(__dirname, "fake-supabase.js");
 const iso = d => d.toISOString().slice(0, 10), day = n => { const d = new Date(); d.setDate(d.getDate() + n); return iso(d); };
-const task = (item, o) => Object.assign({ item, owner: "Lucia", status: "Not started", prio: "Medium", start: day(0), end: day(0), hrs: 1, dep: "", notes: "", group: "", project: "", client: "", parent: "", order: 1 }, o);
+const task = (item, o) => Object.assign({ item, owner: "Lucia", status: "Not started", prio: "Medium", start: day(0), end: day(0), hrs: 1, dep: "", notes: "", group: "", project: "", client: "TWWS", parent: "", order: 1 }, o);
 const ROWS = [
   { col: "tasks", id: "late", data: task("Late but paused", { start: day(-5), end: day(-3) }) },
   { col: "tasks", id: "hi", data: task("High one", { prio: "High" }) },
@@ -45,7 +45,7 @@ const srv = http.createServer((req, res) => {
   ok(!/Late but paused/.test(await text(pg)), "Today no longer lists the paused task");
 
   /* 2. Schedule filters */
-  await pg.evaluate(() => { S.sched = "gantt"; go("schedule"); }); await pg.waitForTimeout(200);
+  await pg.evaluate(() => { S.sched = "gantt"; S.sproj = "TWWS"; go("schedule"); }); await pg.waitForTimeout(200); /* the filters are in a project's timeline; Overall has none */
   await pg.click("[data-showmenu] summary"); await pg.waitForTimeout(100); /* Hide done and Hide on hold live in the Show menu */
   let t = await text(pg);
   ok(!/Late but paused/.test(t) && /Hide on hold \(1\)/.test(t), "Schedule hides on-hold tasks by default and says how many");
